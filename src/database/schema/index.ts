@@ -48,7 +48,7 @@ export const accounts = sqliteTable(
   {
     id: text('id').primaryKey(),
     name: text('name').notNull(),
-    type: text('type', { enum: ['checking', 'savings', 'credit_card', 'cash', 'investment', 'other'] }).notNull(),
+    type: text('type', { enum: ['checking', 'savings', 'credit_card', 'cash', 'investment', 'loan', 'other'] }).notNull(),
     currency: text('currency').notNull().default('COP'),
     openingBalance: integer('opening_balance').notNull().default(0),
     creditLimit: integer('credit_limit'),
@@ -61,7 +61,7 @@ export const accounts = sqliteTable(
   (table) => [
     check('accounts_name_not_empty', sql`length(trim(${table.name})) > 0`),
     check('accounts_currency_supported', sql`${table.currency} GLOB ${CURRENCY_CODE_GLOB}`),
-    check('accounts_type_valid', sql`${table.type} IN ('checking', 'savings', 'credit_card', 'cash', 'investment', 'other')`),
+    check('accounts_type_valid', sql`${table.type} IN ('checking', 'savings', 'credit_card', 'cash', 'investment', 'loan', 'other')`),
     check('accounts_created_at_utc', sql`${table.createdAt} GLOB '????-??-??T??:??:??*Z'`),
     check('accounts_updated_at_utc', sql`${table.updatedAt} GLOB '????-??-??T??:??:??*Z'`),
     check('accounts_archived_at_utc', sql`${table.archivedAt} IS NULL OR ${table.archivedAt} GLOB '????-??-??T??:??:??*Z'`),
@@ -203,6 +203,15 @@ export const transactions = sqliteTable(
     // stopped being true once a transfer can join two non-base currencies.
     exchangeRateBaseCode: text('exchange_rate_base_code'),
     exchangeRateQuoteCode: text('exchange_rate_quote_code'),
+    // Added by migration 0017. A loan payment (cuota) is an expense from the paying
+    // account whose `loan_principal_minor` part also repays `loan_account_id`. The
+    // whole amount is the expense; the principal lowers the debt. Both NULL on
+    // every other row. See docs/decisions/0010-assets-and-loans.md.
+    loanAccountId: text('loan_account_id').references((): AnySQLiteColumn => accounts.id, {
+      onDelete: 'restrict',
+      onUpdate: 'restrict',
+    }),
+    loanPrincipalMinor: integer('loan_principal_minor'),
   },
   (table) => [
     check('transactions_type_valid', sql`${table.type} IN ('income', 'expense', 'transfer', 'refund')`),
@@ -301,6 +310,14 @@ export const transactions = sqliteTable(
     index('transactions_subcategory_idx').on(table.subcategoryId),
     check('transactions_subcategory_requires_category', sql`${table.subcategoryId} IS NULL OR ${table.categoryId} IS NOT NULL`),
     index('transactions_original_status_idx').on(table.originalTransactionId, table.status),
+    check(
+      'transactions_loan_payment_valid',
+      sql`(${table.loanAccountId} IS NULL AND ${table.loanPrincipalMinor} IS NULL)
+        OR (${table.loanAccountId} IS NOT NULL AND ${table.loanPrincipalMinor} IS NOT NULL AND ${table.type} = 'expense'
+          AND typeof(${table.loanPrincipalMinor}) = 'integer' AND ${table.loanPrincipalMinor} >= 0 AND ${table.loanPrincipalMinor} <= ${table.amount}
+          AND ${table.loanAccountId} <> ${table.accountId})`,
+    ),
+    index('transactions_loan_account_idx').on(table.loanAccountId).where(sql`${table.loanAccountId} IS NOT NULL`),
   ],
 );
 
@@ -754,5 +771,128 @@ export const budgetNotificationState = sqliteTable(
     primaryKey({ columns: [table.budgetId, table.month] }),
     check('budget_notification_month_valid', sql`${table.month} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND substr(${table.month}, 6, 2) BETWEEN '01' AND '12'`),
     check('budget_notification_updated_at_utc', sql`${table.updatedAt} GLOB '????-??-??T??:??:??*Z'`),
+  ],
+);
+
+// Things the user owns outside their accounts (a flat, a car), valued by hand.
+// Added by migration 0017; see docs/decisions/0010-assets-and-loans.md.
+export const assetTypes = ['property', 'vehicle', 'other'] as const;
+
+export const assets = sqliteTable(
+  'assets',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    type: text('type', { enum: assetTypes }).notNull(),
+    currency: text('currency').notNull(),
+    note: text('note'),
+    isArchived: integer('is_archived', { mode: 'boolean' }).notNull().default(false),
+    archivedAt: text('archived_at'),
+    ...auditColumns,
+  },
+  (table) => [
+    check('assets_name_not_empty', sql`length(trim(${table.name})) > 0`),
+    check('assets_type_valid', sql`${table.type} IN ('property', 'vehicle', 'other')`),
+    check('assets_currency_supported', sql`${table.currency} GLOB ${CURRENCY_CODE_GLOB}`),
+    check(
+      'assets_archived_valid',
+      sql`(${table.isArchived} = 0 AND ${table.archivedAt} IS NULL) OR (${table.isArchived} = 1 AND ${table.archivedAt} IS NOT NULL AND ${table.archivedAt} GLOB '????-??-??T??:??:??*Z')`,
+    ),
+    check('assets_created_at_utc', sql`${table.createdAt} GLOB '????-??-??T??:??:??*Z'`),
+    check('assets_updated_at_utc', sql`${table.updatedAt} GLOB '????-??-??T??:??:??*Z'`),
+    index('assets_archived_idx').on(table.isArchived),
+  ],
+);
+
+// Value history for an asset, in the asset's currency. The latest date wins.
+export const assetValuations = sqliteTable(
+  'asset_valuations',
+  {
+    id: text('id').primaryKey(),
+    assetId: text('asset_id')
+      .notNull()
+      .references(() => assets.id, { onDelete: 'cascade', onUpdate: 'restrict' }),
+    valueMinor: integer('value_minor').notNull(),
+    valuationDate: text('valuation_date').notNull(),
+    note: text('note'),
+    ...auditColumns,
+  },
+  (table) => [
+    check(
+      'asset_valuations_value_safe',
+      sql`typeof(${table.valueMinor}) = 'integer' AND ${table.valueMinor} >= 0 AND ${table.valueMinor} <= ${MAX_SAFE_MONEY_SQL}`,
+    ),
+    check(
+      'asset_valuations_date_valid',
+      sql`${table.valuationDate} GLOB '????-??-??' AND date(${table.valuationDate}) = ${table.valuationDate}`,
+    ),
+    check('asset_valuations_created_at_utc', sql`${table.createdAt} GLOB '????-??-??T??:??:??*Z'`),
+    check('asset_valuations_updated_at_utc', sql`${table.updatedAt} GLOB '????-??-??T??:??:??*Z'`),
+    uniqueIndex('asset_valuations_asset_date_uidx').on(table.assetId, table.valuationDate),
+  ],
+);
+
+// 1:1 metadata for a `loan` account: the asset it finances, and the cuota defaults.
+export const loanAccounts = sqliteTable(
+  'loan_accounts',
+  {
+    accountId: text('account_id')
+      .primaryKey()
+      .references(() => accounts.id, { onDelete: 'cascade', onUpdate: 'restrict' }),
+    assetId: text('asset_id').references(() => assets.id, { onDelete: 'set null', onUpdate: 'restrict' }),
+    monthlyPaymentMinor: integer('monthly_payment_minor'),
+    paymentDay: integer('payment_day'),
+    paymentCategoryId: text('payment_category_id').references(() => categories.id, {
+      onDelete: 'set null',
+      onUpdate: 'restrict',
+    }),
+    ...auditColumns,
+  },
+  (table) => [
+    check(
+      'loan_accounts_monthly_payment_valid',
+      sql`${table.monthlyPaymentMinor} IS NULL OR (typeof(${table.monthlyPaymentMinor}) = 'integer' AND ${table.monthlyPaymentMinor} > 0 AND ${table.monthlyPaymentMinor} <= ${MAX_SAFE_MONEY_SQL})`,
+    ),
+    check(
+      'loan_accounts_payment_day_valid',
+      sql`${table.paymentDay} IS NULL OR (typeof(${table.paymentDay}) = 'integer' AND ${table.paymentDay} BETWEEN 1 AND 31)`,
+    ),
+    check('loan_accounts_created_at_utc', sql`${table.createdAt} GLOB '????-??-??T??:??:??*Z'`),
+    check('loan_accounts_updated_at_utc', sql`${table.updatedAt} GLOB '????-??-??T??:??:??*Z'`),
+    index('loan_accounts_asset_idx').on(table.assetId),
+  ],
+);
+
+// Non-cash changes to a loan's balance read from its statement (UVR indexation, a
+// bank correction). Signed like the balance: negative adds debt.
+export const loanBalanceAdjustments = sqliteTable(
+  'loan_balance_adjustments',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'restrict', onUpdate: 'restrict' }),
+    adjustmentDate: text('adjustment_date').notNull(),
+    amountMinor: integer('amount_minor').notNull(),
+    statementBalanceMinor: integer('statement_balance_minor').notNull(),
+    note: text('note'),
+    ...auditColumns,
+  },
+  (table) => [
+    check(
+      'loan_balance_adjustments_amount_valid',
+      sql`typeof(${table.amountMinor}) = 'integer' AND ${table.amountMinor} <> 0 AND ${table.amountMinor} BETWEEN ${MIN_SAFE_MONEY_SQL} AND ${MAX_SAFE_MONEY_SQL}`,
+    ),
+    check(
+      'loan_balance_adjustments_statement_valid',
+      sql`typeof(${table.statementBalanceMinor}) = 'integer' AND ${table.statementBalanceMinor} >= 0 AND ${table.statementBalanceMinor} <= ${MAX_SAFE_MONEY_SQL}`,
+    ),
+    check(
+      'loan_balance_adjustments_date_valid',
+      sql`${table.adjustmentDate} GLOB '????-??-??' AND date(${table.adjustmentDate}) = ${table.adjustmentDate}`,
+    ),
+    check('loan_balance_adjustments_created_at_utc', sql`${table.createdAt} GLOB '????-??-??T??:??:??*Z'`),
+    check('loan_balance_adjustments_updated_at_utc', sql`${table.updatedAt} GLOB '????-??-??T??:??:??*Z'`),
+    index('loan_balance_adjustments_account_idx').on(table.accountId, table.adjustmentDate),
   ],
 );

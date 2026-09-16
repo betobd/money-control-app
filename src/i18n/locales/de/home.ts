@@ -10,6 +10,8 @@ export const home: typeof en = {
 
   totalBalance: 'Gesamtsaldo',
   estimatedNetWorth: 'Geschätztes Nettovermögen',
+  totalNetWorth: 'Gesamtvermögen',
+  estimatedTotalNetWorth: 'Geschätztes Gesamtvermögen',
   netWorthIncompleteLabel: (currencies) =>
     `Das geschätzte Nettovermögen ist unvollständig, weil für ${currencies} kein Wechselkurs verfügbar ist`,
   estimatedIncomplete: 'Geschätzt – unvollständig',

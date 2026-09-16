@@ -185,6 +185,8 @@ export class SQLiteDataExportRepository implements DataExportRepository {
           recurringOccurrenceId: row.recurringOccurrenceId,
           createdAt: transaction.createdAt,
           updatedAt: transaction.updatedAt,
+          loanAccountId: transaction.loanAccountId,
+          loanPrincipalMinor: transaction.loanPrincipalMinor,
         };
       }
 

@@ -341,7 +341,7 @@ test('currency cannot be changed when the account has a nonzero opening balance'
   assert.match(fields.currency, /cannot be changed/i);
 });
 
-test('overview groups active cash and bank accounts apart from credit cards, without investments', async () => {
+test('overview groups active cash and bank accounts apart from credit cards and loans, without investments', async () => {
   const { groupActiveAccounts } = await import('../src/features/accounts/account-groups.ts');
   const account = (id, type, isArchived = false) => ({ id, type, isArchived, balance: 0 });
   const groups = groupActiveAccounts([
@@ -352,7 +352,10 @@ test('overview groups active cash and bank accounts apart from credit cards, wit
     account('old-card', 'credit_card', true),
     account('savings', 'savings'),
     account('legacy', 'other'),
+    account('mortgage', 'loan'),
+    account('old-loan', 'loan', true),
   ]);
   assert.deepEqual(groups.banks.map((item) => item.id), ['checking', 'wallet', 'savings', 'legacy']);
   assert.deepEqual(groups.creditCards.map((item) => item.id), ['visa']);
+  assert.deepEqual(groups.loans.map((item) => item.id), ['mortgage']);
 });

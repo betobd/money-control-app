@@ -15,12 +15,20 @@ type NetWorthSummaryProps = {
   incomplete?: boolean;
   /** Currencies held that have no saved rate. Named in the incomplete message. */
   missingCurrencies?: readonly string[];
+  /**
+   * Set when the user tracks assets or loans: `amount` is then total net worth and
+   * this is the financial figure (bank, cash, cards, investments), shown second.
+   * `amount` is the formatted value, or null when it cannot be estimated.
+   */
+  financial?: { amount: string | null };
 };
 
-export function NetWorthSummary({ amount, currency, estimated, incomplete, missingCurrencies = [] }: NetWorthSummaryProps) {
+export function NetWorthSummary({ amount, currency, estimated, incomplete, missingCurrencies = [], financial }: NetWorthSummaryProps) {
   const theme = useAppTheme();
   const t = useMessages();
-  const title = estimated || incomplete ? t.accounts.netWorth.estimated : t.accounts.netWorth.total;
+  const title = estimated || incomplete
+    ? financial ? t.accounts.netWorth.estimatedTotal : t.accounts.netWorth.estimated
+    : t.accounts.netWorth.total;
   // Naming the currencies turns an unactionable warning into an instruction: the
   // user can go and add exactly those rates.
   const note = incomplete
@@ -29,11 +37,14 @@ export function NetWorthSummary({ amount, currency, estimated, incomplete, missi
       : t.accounts.netWorth.someMissing(currency)
     : estimated
       ? t.accounts.netWorth.includesForeign(currency)
-      : t.accounts.netWorth.assetsMinusDebt;
+      : financial ? t.accounts.netWorth.totalNote : t.accounts.netWorth.assetsMinusDebt;
+  const financialText = financial
+    ? `${financial.amount ?? t.accounts.netWorth.financialIncomplete} ${financial.amount === null ? '' : currency}`.trim()
+    : null;
 
   return (
     <Card
-      accessibilityLabel={`${title}, ${incomplete ? t.accounts.netWorth.estimatedIncompleteAccessibility : amount + ' ' + currency}. ${note}`}
+      accessibilityLabel={`${title}, ${incomplete ? t.accounts.netWorth.estimatedIncompleteAccessibility : amount + ' ' + currency}. ${financialText ? t.accounts.netWorth.financialAccessibility(financialText) + '. ' : ''}${note}`}
       style={styles.card}
       variant="raised">
       <Overline>{title}</Overline>
@@ -53,6 +64,14 @@ export function NetWorthSummary({ amount, currency, estimated, incomplete, missi
           </>
         )}
       </View>
+      {financialText ? (
+        <View importantForAccessibility="no-hide-descendants" style={styles.financialRow}>
+          <Text style={[styles.financialLabel, { color: theme.secondaryText }]}>{t.accounts.netWorth.financial}</Text>
+          <Text numberOfLines={1} style={[styles.financialValue, { color: financial?.amount === null ? theme.warning : theme.primaryText }]}>
+            {financialText}
+          </Text>
+        </View>
+      ) : null}
       <Text style={[styles.note, { color: theme.mutedText }]}>{note}</Text>
     </Card>
   );
@@ -77,5 +96,20 @@ const styles = StyleSheet.create({
   },
   note: {
     ...typography.caption,
+  },
+  financialRow: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    gap: spacing.md,
+    justifyContent: 'space-between',
+  },
+  financialLabel: {
+    ...typography.caption,
+    flexShrink: 1,
+  },
+  financialValue: {
+    ...typography.moneyRow,
+    flexShrink: 1,
+    textAlign: 'right',
   },
 });

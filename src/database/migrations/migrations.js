@@ -18,6 +18,7 @@ import m0013 from './0013_category_subcategories.sql';
 import m0014 from './0014_configurable_base_currency.sql';
 import m0015 from './0015_monthly_budget_ceiling.sql';
 import m0016 from './0016_onboarding_completion.sql';
+import m0017 from './0017_assets_and_loans.sql';
 
 export default {
   journal,
@@ -39,5 +40,6 @@ export default {
     m0014,
     m0015,
     m0016,
+    m0017,
   },
 };

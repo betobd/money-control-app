@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -37,6 +37,7 @@ import { TransferAccountFields } from '@/features/add-transaction/components/tra
 import type { TransactionFormType } from '@/features/add-transaction/transaction-form.types';
 import { buildCategoryTree } from '@/features/categories/category.types';
 import { useCategories } from '@/features/categories/use-categories';
+import { loanService } from '@/features/loans/loans';
 import { refundService } from '@/features/refunds/refunds';
 import { useRefundSummary } from '@/features/refunds/use-refund-summary';
 import { formatTransactionDate } from '@/features/transactions/transaction-date';
@@ -76,19 +77,35 @@ export function TransactionDetailsScreen({ transactionId }: { transactionId: str
 
   const isExpense = transaction?.type === 'expense';
   const isRefund = transaction?.type === 'refund';
+  const loanAccountId = transaction?.loanAccountId ?? null;
+  const isLoanPayment = loanAccountId !== null;
+  const [loanName, setLoanName] = useState<string | null>(null);
   // For an expense the refund summary decides what is still allowed, so every
   // action stays disabled until it arrives rather than briefly offering an edit
   // the service would refuse.
   const refundSummaryPending = isExpense && !refundSummary;
   const lockedByRefunds = isExpense && (refundSummary?.refundedAmount ?? 0) > 0;
-  const canAddRefund = isExpense && (refundSummary?.refundableRemaining ?? 0) > 0;
-  const canEdit = !isRefund && !lockedByRefunds && !refundSummaryPending;
+  // A loan cuota carries its principal split, which only the loan screen records:
+  // it is voided and recorded again there instead of being edited or refunded.
+  const canAddRefund = isExpense && !isLoanPayment && (refundSummary?.refundableRemaining ?? 0) > 0;
+  const canEdit = !isRefund && !isLoanPayment && !lockedByRefunds && !refundSummaryPending;
   const canVoid = !lockedByRefunds && !refundSummaryPending && !voiding;
   // An unavailable action stays visible and says why, instead of disappearing
   // and leaving the reason to be guessed.
   const actionHints: string[] = [];
   if (lockedByRefunds) actionHints.push(td.lockedByRefundsHint);
   else if (isRefund) actionHints.push(td.refundNotEditableHint);
+  else if (isLoanPayment) actionHints.push(td.loanPaymentHint);
+
+  useEffect(() => {
+    if (!loanAccountId) return;
+    let active = true;
+    loanService.get(loanAccountId).then(
+      (loan) => { if (active) setLoanName(loan?.account.name ?? null); },
+      () => { if (active) setLoanName(null); },
+    );
+    return () => { active = false; };
+  }, [loanAccountId]);
 
   function confirmVoid() {
     if (!transaction || transaction.status === 'voided' || voiding) return;
@@ -194,7 +211,23 @@ export function TransactionDetailsScreen({ transactionId }: { transactionId: str
             ) : null}
           </View>
 
-          {transaction.type === 'expense' && refundSummary ? (
+          {transaction.loanAccountId && transaction.loanPrincipalMinor !== null && transaction.loanPrincipalMinor !== undefined ? (
+            <View style={[styles.detailCard, { backgroundColor: theme.surface }]}>
+              <Text style={[styles.refundHeading, { color: theme.primaryText }]}>{td.loanPayment}</Text>
+              <Pressable
+                accessibilityHint={td.openLoanHint}
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/loans/[id]', params: { id: transaction.loanAccountId ?? '' } })}
+                style={[styles.refundLink, { borderTopColor: theme.hairline }]}>
+                <Text style={[styles.refundLinkText, { color: theme.primaryAction }]}>{loanName ?? td.loan}</Text>
+              </Pressable>
+              <DetailRow label={td.loanPrincipal} value={formatMoneyWithSymbol(transaction.loanPrincipalMinor, transaction.currency)} />
+              <DetailRow label={td.loanInterest} value={formatMoneyWithSymbol(transaction.amount - transaction.loanPrincipalMinor, transaction.currency)} />
+              <Text style={[styles.loanNote, { color: theme.secondaryText }]}>{td.loanPaymentExplanation}</Text>
+            </View>
+          ) : null}
+
+          {transaction.type === 'expense' && refundSummary && !isLoanPayment ? (
             <View style={[styles.detailCard, { backgroundColor: theme.surface }]}>
               <Text style={[styles.refundHeading, { color: theme.primaryText }]}>
                 {refundSummary.refundStatus === 'full'
@@ -359,11 +392,12 @@ function TransactionEditForm({
   const destinationAccount = accounts.find((account) => account.id === destinationAccountId);
   const selectedCategory = categories.find((category) => category.id === selection?.categoryId);
   const selectedSubcategory = categories.find((category) => category.id === selection?.subcategoryId);
+  // A loan can receive a transfer but never send one, nor hold an income or expense.
   const pickerAccounts = pickerField === 'source'
-    ? activeAccounts.filter((account) => account.id !== destinationAccountId)
+    ? activeAccounts.filter((account) => account.id !== destinationAccountId && account.type !== 'loan')
     : pickerField === 'destination'
       ? activeAccounts.filter((account) => account.id !== selectedAccountId)
-      : activeAccounts;
+      : activeAccounts.filter((account) => account.type !== 'loan');
 
   function selectCategory(next: CategorySelection) {
     setSelection(next);
@@ -647,6 +681,7 @@ const styles = StyleSheet.create({
   },
   refundLinkText: { ...typography.caption, flex: 1 },
   refundLinkAmount: { ...typography.moneyRow },
+  loanNote: { ...typography.caption, paddingBottom: spacing.md, paddingTop: spacing.sm },
   refundExplanation: { borderRadius: borderRadii.md, gap: spacing.sm, padding: spacing.md },
   refundExplanationText: { ...typography.caption },
   originalLink: { ...typography.captionStrong },

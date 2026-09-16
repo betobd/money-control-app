@@ -100,11 +100,13 @@ export default function AddTransactionModal() {
   // rate against the base, and for everything else it is the entry currency.
   const rateCurrency = crossCurrency && sourceCurrency === baseCurrency ? destinationCurrency : sourceCurrency;
   const rateSnapshot = rateCurrency === baseCurrency ? null : rates.snapshotFor(rateCurrency);
+  // A loan only moves through its own screen: it cannot be the account of an
+  // income or expense, nor send a transfer. It may still receive one (an abono).
   const pickerAccounts = accountPickerField === 'source'
-    ? activeAccounts.filter((account) => account.id !== destinationAccountId)
+    ? activeAccounts.filter((account) => account.id !== destinationAccountId && account.type !== 'loan')
     : accountPickerField === 'destination'
       ? activeAccounts.filter((account) => account.id !== selectedAccountId)
-      : activeAccounts;
+      : activeAccounts.filter((account) => account.type !== 'loan');
 
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);

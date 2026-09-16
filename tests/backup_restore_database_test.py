@@ -8,9 +8,15 @@ migrations = root / 'src' / 'database' / 'migrations'
 
 # budget_rules precedes budgets here so the dynamic re-insert satisfies the
 # budgets.rule_id -> budget_rules foreign key (parent inserted before child).
+# Assets and loans follow the repository's order: assets and their values first,
+# loan metadata after the accounts, assets and categories it references, loan
+# payments with the transactions, adjustments last.
 tables = (
+    'assets',
+    'asset_valuations',
     'accounts',
     'categories',
+    'loan_accounts',
     'transactions',
     'transaction_splits',
     'budget_rules',
@@ -20,8 +26,13 @@ tables = (
     'credit_card_statements',
     'investment_accounts',
     'investment_valuations',
+    'loan_balance_adjustments',
 )
 delete_order = (
+    'loan_balance_adjustments',
+    'loan_accounts',
+    'asset_valuations',
+    'assets',
     'investment_valuations',
     'investment_accounts',
     'credit_card_statements',
@@ -35,7 +46,7 @@ delete_order = (
     'accounts',
 )
 # investment_accounts uses account_id as its primary key (no id column).
-order_keys = {'investment_accounts': 'account_id'}
+order_keys = {'investment_accounts': 'account_id', 'loan_accounts': 'account_id'}
 
 
 def open_database():
@@ -68,12 +79,15 @@ def derived_values(database):
             WHEN t.type = 'refund' AND t.account_id = a.id THEN t.amount
             WHEN t.type = 'transfer' AND t.account_id = a.id THEN -t.amount
             WHEN t.type = 'transfer' AND t.destination_account_id = a.id THEN t.amount
+            WHEN t.type = 'expense' AND t.loan_account_id = a.id THEN t.loan_principal_minor
             ELSE 0
           END
+        ), 0) + COALESCE((
+          SELECT SUM(j.amount_minor) FROM loan_balance_adjustments j WHERE j.account_id = a.id
         ), 0)
         FROM accounts a
         LEFT JOIN transactions t
-          ON t.account_id = a.id OR t.destination_account_id = a.id
+          ON t.account_id = a.id OR t.destination_account_id = a.id OR t.loan_account_id = a.id
         GROUP BY a.id
     '''))
     income, expense = database.execute('''
@@ -226,6 +240,42 @@ connection.execute(
     'INSERT INTO investment_valuations (id,investment_account_id,value_minor,basis_minor,currency_code,valuation_date,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
     ('val-trii', 'trii', 1_100_000, 1_000_000, 'COP', '2026-07-16', None, utc, utc),
 )
+# Format v8: an asset with two values, a mortgage linked to it, one cuota whose
+# principal repays the mortgage, and a UVR statement adjustment.
+connection.executemany(
+    'INSERT INTO assets (id,name,type,currency,note,is_archived,archived_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)',
+    [
+        ('flat', 'Flat', 'property', 'COP', 'Bogota', 0, None, utc, utc),
+        ('old-car', 'Old car', 'vehicle', 'COP', None, 1, utc, utc, utc),
+    ],
+)
+connection.executemany(
+    'INSERT INTO asset_valuations (id,asset_id,value_minor,valuation_date,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+    [
+        ('flat-jan', 'flat', 340_000_000, '2026-01-01', None, utc, utc),
+        ('flat-jul', 'flat', 350_000_000, '2026-07-01', 'Appraisal', utc, utc),
+    ],
+)
+connection.execute(
+    'INSERT INTO categories (id,name,type,icon,is_archived,archived_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+    ('housing', 'Housing', 'expense', 'home', 0, None, utc, utc),
+)
+connection.execute(
+    'INSERT INTO accounts (id,name,type,currency,opening_balance,credit_limit,is_archived,archived_at,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+    ('mortgage', 'Mortgage', 'loan', 'COP', -100_000_000, None, 0, None, utc, utc),
+)
+connection.execute(
+    'INSERT INTO loan_accounts (account_id,asset_id,monthly_payment_minor,payment_day,payment_category_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+    ('mortgage', 'flat', 1_000_000, 5, 'housing', utc, utc),
+)
+connection.execute(
+    'INSERT INTO transactions (id,type,status,amount,currency,account_id,category_id,base_currency_code,loan_account_id,loan_principal_minor,note,transaction_date,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ('loan-payment', 'expense', 'posted', 1_000_000, 'COP', 'checking', 'housing', 'COP', 'mortgage', 400_000, 'Cuota julio', '2026-07-05', utc, utc),
+)
+connection.execute(
+    'INSERT INTO loan_balance_adjustments (id,account_id,adjustment_date,amount_minor,statement_balance_minor,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+    ('uvr-july', 'mortgage', '2026-07-15', -250_000, 99_850_000, 'UVR', utc, utc),
+)
 connection.commit()
 
 backup = snapshot(connection)
@@ -234,13 +284,16 @@ assert baseline_derived == {
     'balances': {
         'archived-account': 100_000,
         'card': -380_000,
-        'checking': 2_170_000,
+        # The whole cuota leaves checking; only its principal reaches the loan.
+        'checking': 1_170_000,
+        'mortgage': -99_850_000,
         'savings': 700_000,
         'trii': 1_000_000,
     },
     'income': 500_000,
-    'expense': 250_000,
-    'net': 250_000,
+    # The whole cuota counts as an expense.
+    'expense': 1_250_000,
+    'net': -750_000,
     'food_budget_spend': 170_000,
 }
 
@@ -251,12 +304,18 @@ connection.execute(
     'INSERT INTO transactions (id,type,status,amount,currency,account_id,destination_account_id,category_id,note,transaction_date,created_at,updated_at,base_currency_code) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, CASE WHEN ?2 = \'transfer\' THEN NULL ELSE \'COP\' END)',
     ('later-income', 'income', 'posted', 1, 'COP', 'savings', None, 'salary', None, '2026-07-20', utc, utc),
 )
+connection.execute(
+    'INSERT INTO loan_balance_adjustments (id,account_id,adjustment_date,amount_minor,statement_balance_minor,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)',
+    ('later-adjustment', 'mortgage', '2026-07-20', -1, 99_850_001, None, utc, utc),
+)
+connection.execute("UPDATE loan_accounts SET asset_id = NULL WHERE account_id = 'mortgage'")
+connection.execute("DELETE FROM asset_valuations WHERE id = 'flat-jan'")
 connection.commit()
 changed = snapshot(connection)
 assert changed != backup
 
 # Every simulated failure must roll the entire destructive replacement back.
-for failure in ('accounts', 'categories', 'transactions', 'recurring_occurrences', 'integrity'):
+for failure in ('assets', 'accounts', 'categories', 'loan_accounts', 'transactions', 'recurring_occurrences', 'loan_balance_adjustments', 'integrity'):
     try:
         restore_atomically(connection, backup, failure)
         raise AssertionError(f'{failure} restore failure unexpectedly committed')
@@ -282,6 +341,14 @@ assert connection.execute("SELECT is_archived FROM accounts WHERE id = 'archived
 assert connection.execute("SELECT is_archived FROM categories WHERE id = 'archived-category'").fetchone()[0] == 1
 assert connection.execute("SELECT destination_account_id FROM transactions WHERE id = 'transfer'").fetchone()[0] == 'savings'
 assert connection.execute("SELECT transaction_id FROM recurring_occurrences WHERE id = 'occurrence-posted'").fetchone()[0] == 'recurring-posted'
+assert connection.execute("SELECT loan_account_id, loan_principal_minor FROM transactions WHERE id = 'loan-payment'").fetchone() == ('mortgage', 400_000)
+assert connection.execute("SELECT asset_id FROM loan_accounts WHERE account_id = 'mortgage'").fetchone()[0] == 'flat'
+assert connection.execute("SELECT COUNT(*) FROM loan_balance_adjustments WHERE id = 'later-adjustment'").fetchone()[0] == 0
+
+# Replacing is idempotent: restoring the same backup over itself changes nothing.
+restore_atomically(connection, backup)
+assert snapshot(connection) == backup
+assert derived_values(connection) == baseline_derived
 connection.close()
 
 # The restored database remains complete after an app-style close/reopen.
@@ -403,3 +470,112 @@ assert hierarchy.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
 hierarchy.close()
 
 print('backup restore category hierarchy: PASS')
+
+
+# Assets and loans: the delete order is load-bearing, and the post-restore loan
+# check sees what per-row triggers cannot.
+loans = sqlite3.connect(':memory:')
+loans.execute('PRAGMA foreign_keys = ON')
+apply_migrations(loans)
+loans.executescript(f"""
+INSERT INTO accounts (id,name,type,currency,opening_balance,is_archived,created_at,updated_at)
+  VALUES ('l-checking','Checking','checking','COP',0,0,'{utc}','{utc}'),
+         ('l-loan','Loan','loan','COP',-5000000,0,'{utc}','{utc}');
+INSERT INTO categories (id,name,type,icon,is_archived,created_at,updated_at)
+  VALUES ('l-housing','Housing','expense','home',0,'{utc}','{utc}');
+INSERT INTO assets (id,name,type,currency,is_archived,created_at,updated_at)
+  VALUES ('l-flat','Flat','property','COP',0,'{utc}','{utc}');
+INSERT INTO loan_accounts (account_id,asset_id,payment_category_id,created_at,updated_at)
+  VALUES ('l-loan','l-flat','l-housing','{utc}','{utc}');
+INSERT INTO transactions (id,type,status,amount,currency,account_id,category_id,base_currency_code,loan_account_id,loan_principal_minor,transaction_date,created_at,updated_at)
+  VALUES ('l-cuota','expense','posted',100000,'COP','l-checking','l-housing','COP','l-loan',40000,'2026-07-05','{utc}','{utc}');
+INSERT INTO loan_balance_adjustments (id,account_id,adjustment_date,amount_minor,statement_balance_minor,created_at,updated_at)
+  VALUES ('l-adjust','l-loan','2026-07-15',-1000,4961000,'{utc}','{utc}');
+""")
+loans.commit()
+
+# Accounts cannot go before the loan rows that reference them (RESTRICT).
+loans.execute('BEGIN IMMEDIATE')
+loans.execute('DELETE FROM transactions')
+try:
+    loans.execute('DELETE FROM accounts')
+    raise AssertionError('accounts must not delete while loan adjustments reference them')
+except sqlite3.IntegrityError:
+    pass
+loans.rollback()
+
+# A loan payment cannot be inserted before its loan account exists, which is why
+# accounts are restored before transactions.
+loans.execute('BEGIN IMMEDIATE')
+for table in ('loan_balance_adjustments', 'loan_accounts', 'asset_valuations', 'assets', 'transactions', 'categories', 'accounts'):
+    loans.execute(f'DELETE FROM {table}')
+loans.execute(
+    "INSERT INTO accounts (id,name,type,currency,opening_balance,is_archived,created_at,updated_at)"
+    " VALUES ('l-checking','Checking','checking','COP',0,0,?,?)",
+    (utc, utc),
+)
+loans.execute(
+    "INSERT INTO categories (id,name,type,icon,is_archived,created_at,updated_at)"
+    " VALUES ('l-housing','Housing','expense','home',0,?,?)",
+    (utc, utc),
+)
+try:
+    loans.execute(
+        "INSERT INTO transactions (id,type,status,amount,currency,account_id,category_id,base_currency_code,loan_account_id,loan_principal_minor,transaction_date,created_at,updated_at)"
+        " VALUES ('x','expense','posted',1,'COP','l-checking','l-housing','COP','l-loan',0,'2026-07-05',?,?)",
+        (utc, utc),
+    )
+    raise AssertionError('a loan payment must not insert before its loan account')
+except sqlite3.IntegrityError as error:
+    assert 'loan payment must reference a loan account' in str(error), error
+loans.rollback()
+assert loans.execute('SELECT COUNT(*) FROM loan_accounts').fetchone()[0] == 1
+
+LOAN_CHECK_SQL = """
+SELECT
+  (SELECT count(*) FROM loan_accounts AS l
+    JOIN accounts AS a ON a.id = l.account_id
+    WHERE a.type <> 'loan')
+  + (SELECT count(*) FROM accounts AS a
+    WHERE a.type = 'loan'
+      AND NOT EXISTS (SELECT 1 FROM loan_accounts AS l WHERE l.account_id = a.id))
+  + (SELECT count(*) FROM loan_accounts AS l
+    JOIN categories AS c ON c.id = l.payment_category_id
+    WHERE c.type <> 'expense')
+  + (SELECT count(*) FROM loan_balance_adjustments AS j
+    JOIN accounts AS a ON a.id = j.account_id
+    WHERE a.type <> 'loan')
+  + (SELECT count(*) FROM transactions AS t
+    JOIN accounts AS a ON a.id = t.loan_account_id
+    WHERE a.type <> 'loan' OR a.currency <> t.currency)
+  + (SELECT count(*) FROM transactions AS r
+    JOIN transactions AS o ON o.id = r.original_transaction_id
+    WHERE r.type = 'refund' AND o.loan_account_id IS NOT NULL)
+"""
+assert loans.execute(LOAN_CHECK_SQL).fetchone()[0] == 0
+
+# A loan account without metadata is a violation the triggers cannot catch.
+loans.execute(
+    "INSERT INTO accounts (id,name,type,currency,opening_balance,is_archived,created_at,updated_at)"
+    " VALUES ('l-orphan','Orphan loan','loan','COP',0,0,?,?)",
+    (utc, utc),
+)
+assert loans.execute(LOAN_CHECK_SQL).fetchone()[0] == 1
+loans.rollback()
+
+# A refund of a cuota is refused by the database as well as by the validator.
+try:
+    loans.execute(
+        "INSERT INTO transactions (id,type,status,amount,currency,account_id,base_currency_code,original_transaction_id,transaction_date,created_at,updated_at)"
+        " VALUES ('l-refund','refund','posted',1000,'COP','l-checking','COP','l-cuota','2026-07-06',?,?)",
+        (utc, utc),
+    )
+    raise AssertionError('a loan payment must not be refundable')
+except sqlite3.IntegrityError as error:
+    assert 'loan payments cannot be refunded' in str(error), error
+
+assert loans.execute('PRAGMA foreign_key_check').fetchall() == []
+assert loans.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+loans.close()
+
+print('backup restore assets and loans: PASS')

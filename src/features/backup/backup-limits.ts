@@ -17,6 +17,10 @@ export const backupLimits = {
     creditCardStatements: 50_000,
     investmentAccounts: 10_000,
     investmentValuations: 50_000,
+    assets: 10_000,
+    assetValuations: 50_000,
+    loanAccounts: 10_000,
+    loanBalanceAdjustments: 50_000,
   },
 } as const;
 

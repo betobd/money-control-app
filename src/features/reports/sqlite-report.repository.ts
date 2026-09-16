@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 
 import { database } from '@/database/client';
 import { accounts, categories, investmentValuations, transactions } from '@/database/schema';
@@ -58,6 +58,13 @@ export class SQLiteReportRepository implements ReportRepository {
           incomeCount: sql<number>`sum(case when ${transactions.type} = 'income' then 1 else 0 end)`,
           expenseCount: sql<number>`sum(case when ${transactions.type} = 'expense' then 1 else 0 end)`,
           refundCount: sql<number>`sum(case when ${transactions.type} = 'refund' then 1 else 0 end)`,
+          // Principal is stored in the payment's own currency; value it at the same
+          // snapshot as the payment so it stays a fixed share of that expense.
+          loanPrincipal: sql<number>`coalesce(sum(case
+            when ${transactions.loanPrincipalMinor} is null then 0
+            when ${transactions.baseAmountMinor} is null or ${transactions.baseAmountMinor} = ${transactions.amount} then ${transactions.loanPrincipalMinor}
+            else cast(round(1.0 * ${transactions.baseAmountMinor} * ${transactions.loanPrincipalMinor} / ${transactions.amount}) as integer)
+          end), 0)`,
         })
         .from(transactions)
         .where(condition),
@@ -85,6 +92,7 @@ export class SQLiteReportRepository implements ReportRepository {
       incomeCount: safeInteger(aggregate?.incomeCount ?? 0, 'Report income count'),
       expenseCount: safeInteger(aggregate?.expenseCount ?? 0, 'Report expense count'),
       refundCount: safeInteger(aggregate?.refundCount ?? 0, 'Report refund count'),
+      loanPrincipal: safeInteger(aggregate?.loanPrincipal ?? 0, 'Report loan principal'),
       largestExpense: largest
         ? {
             amount: safeInteger(largest.amount, 'Largest expense'),
@@ -199,12 +207,16 @@ export class SQLiteReportRepository implements ReportRepository {
         when ${transactions.type} = 'income' then ${transactions.amount}
         when ${transactions.type} = 'expense' then -${transactions.amount}
         when ${transactions.type} = 'refund' then ${transactions.amount}
+        -- An extra payment into a loan leaves the financial accounts: the loan
+        -- itself is outside this timeline (see below), so the money is gone from it.
+        when ${transactions.type} = 'transfer' then -${transactions.amount}
         else 0
       end
     ), 0)`;
+    const intoLoan = sql`${transactions.destinationAccountId} in (select ${accounts.id} from ${accounts} where ${accounts.type} = 'loan')`;
     const effectFilter = (extra: SQL) => and(
       eq(transactions.status, 'posted'),
-      inArray(transactions.type, ['income', 'expense', 'refund']),
+      or(inArray(transactions.type, ['income', 'expense', 'refund']), and(eq(transactions.type, 'transfer'), intoLoan)),
       extra,
     );
     const [openingRows, previousRows, changeRows] = await Promise.all([
@@ -214,6 +226,9 @@ export class SQLiteReportRepository implements ReportRepository {
           total: sql<number>`coalesce(sum(${accounts.openingBalance}), 0)`,
         })
         .from(accounts)
+        // This is the financial net-worth timeline. Loans (and the assets they
+        // finance) are not in it: a mortgage without its flat would only mislead.
+        .where(ne(accounts.type, 'loan'))
         .groupBy(accounts.currency),
       database
         .select({ currency: transactions.currency, total: effect })

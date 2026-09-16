@@ -45,6 +45,12 @@ export type PeriodSummary = {
   averageExpense: number;
   largestExpense: LargestExpense | null;
   /**
+   * The part of the period's expenses that repaid loan principal (base currency).
+   * Loan cuotas count as expenses in full; this is shown beside them so a net
+   * worth that grew by more than the savings is explained, not a surprise.
+   */
+  loanPrincipal: number;
+  /**
    * Net result as a share of income, in basis points. Null when there is no
    * income in the period, where a rate is undefined rather than zero.
    */

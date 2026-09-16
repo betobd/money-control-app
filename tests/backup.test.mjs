@@ -8,6 +8,7 @@ import { BackupFormatMigrator, UnsupportedBackupVersionError } from '../src/feat
 import { createBackupFileName, BackupSerializer } from '../src/features/backup/backup-serializer.ts';
 import { BackupService } from '../src/features/backup/backup.service.ts';
 import { BackupValidationError, BackupValidator } from '../src/features/backup/backup-validator.ts';
+import { getMessagesFor } from '../src/i18n/messages.ts';
 
 const NOW = '2026-07-17T00:30:00.000Z';
 const checksum = new BackupChecksumService(async (value) => createHash('sha256').update(value).digest('hex'));
@@ -75,6 +76,8 @@ const transaction = (id, overrides = {}) => {
     exchangeRateSource: base.exchangeRateSource ?? null,
     destinationAmountMinor: base.destinationAmountMinor ?? (isTransfer ? base.amount : null),
     destinationCurrencyCode: base.destinationCurrencyCode ?? (isTransfer ? 'COP' : null),
+    loanAccountId: base.loanAccountId ?? null,
+    loanPrincipalMinor: base.loanPrincipalMinor ?? null,
   };
 };
 
@@ -86,12 +89,14 @@ function representativeData() {
       account('card', { name: 'Card', type: 'credit_card', openingBalance: -200_000, creditLimit: 2_000_000, statementClosingDay: 15, paymentDueDay: 5 }),
       account('archived-account', { name: 'Old cash', type: 'cash', isArchived: true, archivedAt: NOW }),
       account('trii', { name: 'Trii', type: 'investment', openingBalance: 1_000_000 }),
+      account('mortgage', { name: 'Mortgage', type: 'loan', openingBalance: -200_000_000 }),
     ],
     categories: [
       category('salary', 'income', { name: 'Salary' }),
       category('food', 'expense', { name: 'Food' }),
       category('groceries', 'expense', { name: 'Groceries', parentCategoryId: 'food' }),
       category('archived-category', 'expense', { name: 'Old bills', isArchived: true, archivedAt: NOW }),
+      category('housing', 'expense', { name: 'Housing' }),
     ],
     transactions: [
       transaction('transfer', { type: 'transfer', accountId: 'checking', destinationAccountId: 'savings', categoryId: null }),
@@ -99,6 +104,10 @@ function representativeData() {
       transaction('expense', { categoryId: 'archived-category' }),
       transaction('subcategorised', { categoryId: 'food', subcategoryId: 'groceries', amount: 25_000 }),
       transaction('voided', { status: 'voided', amount: 20_000 }),
+      // A cuota: the whole amount is the expense, 600,000 of it repays the mortgage.
+      transaction('loan-payment', {
+        amount: 1_500_000, categoryId: 'housing', loanAccountId: 'mortgage', loanPrincipalMinor: 600_000,
+      }),
     ],
     transactionSplits: [
       { id: 'split', transactionId: 'expense', accountId: 'checking', amount: -50_000, position: 0 },
@@ -140,7 +149,40 @@ function representativeData() {
     investmentValuations: [
       { id: 'valuation', investmentAccountId: 'trii', valueMinor: 1_100_000, basisMinor: 1_000_000, currencyCode: 'COP', valuationDate: '2026-07-16', note: 'Q3 statement', createdAt: NOW, updatedAt: NOW },
     ],
+    assets: [
+      { id: 'flat', name: 'Flat', type: 'property', currency: 'COP', note: 'Bogotá', isArchived: false, archivedAt: null, createdAt: NOW, updatedAt: NOW },
+      { id: 'old-car', name: 'Old car', type: 'vehicle', currency: 'COP', note: null, isArchived: true, archivedAt: NOW, createdAt: NOW, updatedAt: NOW },
+    ],
+    assetValuations: [
+      { id: 'flat-2026-01', assetId: 'flat', valueMinor: 340_000_000, valuationDate: '2026-01-01', note: null, createdAt: NOW, updatedAt: NOW },
+      { id: 'flat-2026-07', assetId: 'flat', valueMinor: 350_000_000, valuationDate: '2026-07-01', note: 'Appraisal', createdAt: NOW, updatedAt: NOW },
+    ],
+    loanAccounts: [
+      { accountId: 'mortgage', assetId: 'flat', monthlyPaymentMinor: 1_500_000, paymentDay: 5, paymentCategoryId: 'housing', createdAt: NOW, updatedAt: NOW },
+    ],
+    loanBalanceAdjustments: [
+      { id: 'uvr-july', accountId: 'mortgage', adjustmentDate: '2026-07-15', amountMinor: -250_000, statementBalanceMinor: 199_650_000, note: 'UVR', createdAt: NOW, updatedAt: NOW },
+    ],
   };
+}
+
+/**
+ * Rolls a current file back to the v7 shape: no assets or loans existed, so the
+ * collections, their counts, loan accounts, loan payments and the loan fields go.
+ */
+function toV7Shape(file) {
+  file.formatVersion = 7;
+  for (const key of ['assets', 'assetValuations', 'loanAccounts', 'loanBalanceAdjustments']) {
+    delete file.data[key];
+    delete file.summary[key];
+  }
+  file.data.accounts = file.data.accounts.filter((row) => row.type !== 'loan');
+  file.data.transactions = file.data.transactions
+    .filter((row) => row.loanAccountId === null)
+    .map(({ loanAccountId: _loan, loanPrincipalMinor: _principal, ...row }) => row);
+  file.summary.accounts = file.data.accounts.length;
+  file.summary.transactions = file.data.transactions.length;
+  return file;
 }
 
 const emptyData = () => ({
@@ -150,6 +192,7 @@ const emptyData = () => ({
   investmentAccounts: [], investmentValuations: [],
   baseCurrencyCode: 'COP',
   exchangeRates: [],
+  assets: [], assetValuations: [], loanAccounts: [], loanBalanceAdjustments: [],
 });
 
 async function createFile(data = representativeData()) {
@@ -177,7 +220,9 @@ async function validate(file, declaredSize = 0) {
             ? validator.validateV5(envelope.raw)
             : envelope.formatVersion === 6
               ? validator.validateV6(envelope.raw)
-              : validator.validateV7(envelope.raw);
+              : envelope.formatVersion === 7
+                ? validator.validateV7(envelope.raw)
+                : validator.validateV8(envelope.raw);
   validator.validateRelationships(typed);
   if (!(await checksum.verify(typed))) throw validator.checksumMismatch();
   return migrator.migrate(typed);
@@ -197,15 +242,16 @@ async function invalid(mutator, expectedCode) {
 test('generates the versioned format, UTC/Bogotá/COP metadata, all collections, counts, and archived rows', async () => {
   const file = await createFile();
   assert.equal(file.format, 'money-control-backup');
-  assert.equal(file.formatVersion, 7);
+  assert.equal(file.formatVersion, 8);
   assert.equal(file.createdAt, NOW);
   assert.equal(file.timezone, 'America/Bogota');
   assert.equal(file.currency, 'COP');
   assert.equal(file.schemaVersion, '0005');
   assert.deepEqual(file.summary, {
-    accounts: 5, categories: 4, transactions: 5, transactionSplits: 1,
+    accounts: 6, categories: 5, transactions: 6, transactionSplits: 1,
     budgets: 1, recurringRules: 1, recurringOccurrences: 2, creditCardStatements: 1,
     investmentAccounts: 1, investmentValuations: 1,
+    assets: 2, assetValuations: 2, loanAccounts: 1, loanBalanceAdjustments: 1,
   });
   assert.equal(file.data.accounts.some((row) => row.id === 'archived-account' && row.isArchived), true);
   assert.equal(file.data.categories.some((row) => row.id === 'archived-category' && row.isArchived), true);
@@ -275,7 +321,7 @@ test('rejects invalid JSON, wrong format, unsupported future format, and oversiz
   file.format = 'other-format';
   assert.throws(() => validator.parseEnvelope(JSON.stringify(file), 0), (error) => error instanceof BackupValidationError && error.issues[0].code === 'wrong_format');
   const future = await createFile();
-  future.formatVersion = 8;
+  future.formatVersion = 9;
   const envelope = validator.parseEnvelope(JSON.stringify(future), 0);
   assert.throws(() => migrator.assertSupported(envelope.formatVersion), UnsupportedBackupVersionError);
   assert.throws(() => validator.parseEnvelope('{}', backupLimits.maxFileBytes + 1), (error) => error instanceof BackupValidationError && error.issues[0].code === 'file_too_large');
@@ -373,7 +419,7 @@ test('does not replace or publish refresh for a tampered selected backup', async
 
 test('migrates format v1 in memory with setup-incomplete cards and no invented statements', async () => {
   const current = await createFile();
-  const legacy = structuredClone(current);
+  const legacy = toV7Shape(structuredClone(current));
   legacy.formatVersion = 1;
   delete legacy.summary.creditCardStatements;
   delete legacy.data.creditCardStatements;
@@ -401,7 +447,7 @@ test('migrates format v1 in memory with setup-incomplete cards and no invented s
 
 test('migrates format v2 transactions in memory without inventing refund links', async () => {
   const current = await createFile();
-  const legacy = structuredClone(current);
+  const legacy = toV7Shape(structuredClone(current));
   legacy.formatVersion = 2;
   // Investments did not exist before format v5.
   legacy.data.accounts = legacy.data.accounts.filter((account) => account.type !== 'investment');
@@ -465,7 +511,7 @@ test('subcategories survive a round trip with their hierarchy intact', async () 
 });
 
 test('a format v5 backup upgrades by filling nulls, never by inventing a hierarchy', async () => {
-  const legacy = structuredClone(await createFile());
+  const legacy = toV7Shape(structuredClone(await createFile()));
   legacy.formatVersion = 5;
   // A v5 file simply has no such fields.
   legacy.data.categories = legacy.data.categories
@@ -552,7 +598,7 @@ test('rows that cannot carry a category cannot carry a subcategory either', asyn
 });
 
 test('a v6 backup upgrades by naming what it used to leave implied', async () => {
-  const legacy = structuredClone(await createFile());
+  const legacy = toV7Shape(structuredClone(await createFile()));
   legacy.formatVersion = 6;
   legacy.currency = 'COP';
   // Roll the payload back to the v6 shape: one rate, no base currency, and rows
@@ -613,4 +659,157 @@ test('a v7 backup carries its own base currency through validation', async () =>
   assert.equal(file.currency, 'EUR', 'the envelope names the base currency, not a fixed COP');
   const restored = await validate(file);
   assert.equal(restored.baseCurrencyCode, 'EUR');
+});
+
+/* ------------------------------------------------- format v8: assets and loans */
+
+const text = getMessagesFor('en').backup.validation;
+
+/** Like `invalid`, but pinned to the exact rule so a side effect cannot satisfy it. */
+async function rejectsWith(mutator, expectedCode, expectedMessage) {
+  const file = structuredClone(await createFile());
+  mutator(file);
+  await resign(file);
+  await assert.rejects(
+    () => validate(file),
+    (error) => error instanceof BackupValidationError
+      && error.issues.some((item) => item.code === expectedCode && item.message === expectedMessage),
+  );
+}
+
+const loanPayment = (file) => file.data.transactions.find((row) => row.id === 'loan-payment');
+
+test('a v8 backup round-trips assets, valuations, loans, a loan payment, and an adjustment', async () => {
+  const data = representativeData();
+  const restored = await validate(await createFile(data));
+
+  assert.deepEqual(restored.assets, [...data.assets].sort((a, b) => a.id.localeCompare(b.id)));
+  assert.deepEqual(restored.assetValuations, data.assetValuations);
+  assert.deepEqual(restored.loanAccounts, data.loanAccounts);
+  assert.deepEqual(restored.loanBalanceAdjustments, data.loanBalanceAdjustments);
+  assert.equal(restored.accounts.find((row) => row.id === 'mortgage').type, 'loan');
+
+  const payment = restored.transactions.find((row) => row.id === 'loan-payment');
+  assert.equal(payment.type, 'expense');
+  assert.equal(payment.amount, 1_500_000);
+  assert.equal(payment.loanAccountId, 'mortgage');
+  assert.equal(payment.loanPrincipalMinor, 600_000);
+  // Every other row carries explicit nulls, not missing keys.
+  for (const row of restored.transactions.filter((candidate) => candidate.id !== 'loan-payment')) {
+    assert.equal(row.loanAccountId, null);
+    assert.equal(row.loanPrincipalMinor, null);
+  }
+});
+
+test('a v7 backup upgrades with empty asset and loan collections and null loan fields', async () => {
+  const legacy = toV7Shape(structuredClone(await createFile()));
+  await resign(legacy);
+
+  const data = await validate(legacy);
+
+  assert.deepEqual(data.assets, []);
+  assert.deepEqual(data.assetValuations, []);
+  assert.deepEqual(data.loanAccounts, []);
+  assert.deepEqual(data.loanBalanceAdjustments, []);
+  assert.equal(data.transactions.length, 5);
+  assert.equal(data.transactions.every((row) => row.loanAccountId === null && row.loanPrincipalMinor === null), true);
+  assert.equal(data.transactions.find((row) => row.id === 'income').amount, 300_000);
+});
+
+test('a v7 file cannot contain a loan account', async () => {
+  const legacy = toV7Shape(structuredClone(await createFile()));
+  legacy.data.accounts.push({ ...legacy.data.accounts[0], id: 'loan', name: 'Loan', type: 'loan' });
+  legacy.summary.accounts = legacy.data.accounts.length;
+  await resign(legacy);
+  await assert.rejects(
+    () => validate(legacy),
+    (error) => error instanceof BackupValidationError && error.issues.some((item) => item.path === `data.accounts[${legacy.data.accounts.length - 1}].type`),
+  );
+});
+
+test('rejects malformed asset and asset-value rows', async () => {
+  await invalid((file) => { file.data.assets[0].type = 'boat'; }, 'invalid_value');
+  await invalid((file) => { file.data.assets[0].currency = 'XYZ'; }, 'domain_mismatch');
+  await invalid((file) => { file.data.assets[0].name = '  '; }, 'invalid_value');
+  await rejectsWith((file) => { file.data.assets[0].isArchived = true; }, 'domain_mismatch', text.assetArchiveFieldsPaired);
+  await rejectsWith((file) => { file.data.assets.find((row) => row.isArchived).archivedAt = null; }, 'domain_mismatch', text.assetArchiveFieldsPaired);
+  await invalid((file) => { file.data.assetValuations[0].valueMinor = -1; }, 'invalid_value');
+  await invalid((file) => { file.data.assetValuations[0].valueMinor = 1.5; }, 'invalid_value');
+  await invalid((file) => { file.data.assetValuations[0].valuationDate = '2026-02-30'; }, 'invalid_value');
+  await invalid((file) => { file.data.assets.push({ ...file.data.assets[0] }); }, 'duplicate_id');
+  await rejectsWith((file) => { file.data.assetValuations[0].assetId = 'ghost'; }, 'missing_reference', text.assetValuationMissingAsset('flat-2026-01'));
+  await rejectsWith((file) => {
+    file.data.assetValuations.push({ ...file.data.assetValuations[0], id: 'flat-again' });
+  }, 'duplicate_constraint', text.duplicateAssetValuation);
+});
+
+test('rejects loan metadata that does not match the database rules', async () => {
+  await rejectsWith((file) => { file.data.loanAccounts = []; }, 'missing_reference', text.loanAccountWithoutMetadata('mortgage'));
+  await rejectsWith((file) => { file.data.loanAccounts[0].accountId = 'checking'; }, 'domain_mismatch', text.loanMetadataMustReferenceLoan('checking'));
+  await rejectsWith((file) => { file.data.loanAccounts[0].accountId = 'ghost'; }, 'missing_reference', text.loanMetadataMissingAccount('ghost'));
+  await rejectsWith((file) => {
+    file.data.loanAccounts.push({ ...file.data.loanAccounts[0] });
+  }, 'duplicate_constraint', text.duplicateLoanMetadata);
+  await rejectsWith((file) => { file.data.loanAccounts[0].assetId = 'ghost'; }, 'missing_reference', text.loanMetadataMissingAsset('mortgage'));
+  await rejectsWith((file) => { file.data.loanAccounts[0].paymentCategoryId = 'salary'; }, 'domain_mismatch', text.loanMetadataCategoryMustBeExpense('mortgage'));
+  await rejectsWith((file) => { file.data.loanAccounts[0].paymentCategoryId = 'ghost'; }, 'missing_reference', text.loanMetadataMissingCategory('mortgage'));
+  await invalid((file) => { file.data.loanAccounts[0].paymentDay = 32; }, 'invalid_value');
+  await invalid((file) => { file.data.loanAccounts[0].paymentDay = 0; }, 'invalid_value');
+  await invalid((file) => { file.data.loanAccounts[0].monthlyPaymentMinor = 0; }, 'invalid_value');
+
+  // An unlinked loan with no defaults is legitimate.
+  const file = structuredClone(await createFile());
+  Object.assign(file.data.loanAccounts[0], { assetId: null, monthlyPaymentMinor: null, paymentDay: null, paymentCategoryId: null });
+  await resign(file);
+  const restored = await validate(file);
+  assert.equal(restored.loanAccounts[0].assetId, null);
+});
+
+test('rejects balance adjustments that do not belong to a loan', async () => {
+  await rejectsWith((file) => { file.data.loanBalanceAdjustments[0].accountId = 'checking'; }, 'domain_mismatch', text.adjustmentMustReferenceLoan('uvr-july'));
+  await rejectsWith((file) => { file.data.loanBalanceAdjustments[0].accountId = 'ghost'; }, 'missing_reference', text.adjustmentMissingAccount('uvr-july'));
+  await invalid((file) => { file.data.loanBalanceAdjustments[0].amountMinor = 0; }, 'invalid_value');
+  await invalid((file) => { file.data.loanBalanceAdjustments[0].statementBalanceMinor = -1; }, 'invalid_value');
+  await invalid((file) => { file.data.loanBalanceAdjustments[0].adjustmentDate = '2026-13-01'; }, 'invalid_value');
+  await invalid((file) => { file.data.loanBalanceAdjustments.push({ ...file.data.loanBalanceAdjustments[0] }); }, 'duplicate_id');
+});
+
+test('rejects loan payments that break the cuota rules', async () => {
+  await rejectsWith((file) => { loanPayment(file).loanPrincipalMinor = null; }, 'domain_mismatch', text.loanPaymentFieldsPaired);
+  await rejectsWith((file) => { loanPayment(file).loanAccountId = null; }, 'domain_mismatch', text.loanPaymentFieldsPaired);
+  await rejectsWith((file) => {
+    Object.assign(loanPayment(file), { type: 'income', categoryId: 'salary' });
+  }, 'domain_mismatch', text.loanPaymentMustBeExpense);
+  await rejectsWith((file) => { loanPayment(file).loanPrincipalMinor = 1_500_001; }, 'domain_mismatch', text.loanPrincipalExceedsAmount);
+  await invalid((file) => { loanPayment(file).loanPrincipalMinor = -1; }, 'invalid_value');
+  await rejectsWith((file) => { loanPayment(file).loanAccountId = 'checking'; }, 'domain_mismatch', text.loanPaymentFromLoanItself);
+  await rejectsWith((file) => { loanPayment(file).loanAccountId = 'savings'; }, 'domain_mismatch', text.loanPaymentMustReferenceLoan('loan-payment'));
+  await rejectsWith((file) => { loanPayment(file).loanAccountId = 'ghost'; }, 'missing_reference', text.loanPaymentMissingLoan('loan-payment'));
+  await rejectsWith((file) => {
+    file.data.accounts.find((row) => row.id === 'mortgage').currency = 'USD';
+  }, 'domain_mismatch', text.loanPaymentCurrencyMismatch('loan-payment'));
+
+  // Principal 0 (an interest-only cuota) and principal = amount are both valid.
+  for (const principal of [0, 1_500_000]) {
+    const file = structuredClone(await createFile());
+    loanPayment(file).loanPrincipalMinor = principal;
+    await resign(file);
+    const restored = await validate(file);
+    assert.equal(restored.transactions.find((row) => row.id === 'loan-payment').loanPrincipalMinor, principal);
+  }
+});
+
+test('rejects a refund of a loan payment', async () => {
+  await rejectsWith((file) => {
+    file.data.transactions.push(transaction('refund-cuota', {
+      type: 'refund', amount: 10_000, categoryId: null, originalTransactionId: 'loan-payment', transactionDate: '2026-07-17',
+    }));
+  }, 'domain_mismatch', text.refundOfLoanPayment('refund-cuota'));
+});
+
+test('summary counts for the new collections are checked', async () => {
+  await rejectsWith((file) => { file.summary.assets = 3; }, 'domain_mismatch', text.summaryCountMismatch('assets'));
+  await rejectsWith((file) => { file.summary.loanBalanceAdjustments = 0; }, 'domain_mismatch', text.summaryCountMismatch('loanBalanceAdjustments'));
+  await invalid((file) => { delete file.summary.loanAccounts; }, 'invalid_value');
+  await invalid((file) => { delete file.data.assetValuations; }, 'invalid_structure');
 });

@@ -1,4 +1,4 @@
-import { BACKUP_CHECKSUM_ALGORITHM, BACKUP_FORMAT, BACKUP_TIMEZONE, CURRENT_BACKUP_FORMAT_VERSION, type BackupDataV7, type BackupFileV7, type BackupOverview } from './backup.types';
+import { BACKUP_CHECKSUM_ALGORITHM, BACKUP_FORMAT, BACKUP_TIMEZONE, CURRENT_BACKUP_FORMAT_VERSION, type BackupDataV8, type BackupFileV8, type BackupOverview } from './backup.types';
 import type { BackupChecksumService } from './backup-checksum.service';
 
 type BackupMetadata = {
@@ -11,14 +11,14 @@ function compareIds(left: { id: string }, right: { id: string }): number {
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
 }
 
-function compareInvestmentAccounts(
+function compareByAccountId(
   left: { accountId: string },
   right: { accountId: string },
 ): number {
   return left.accountId < right.accountId ? -1 : left.accountId > right.accountId ? 1 : 0;
 }
 
-export function sortBackupData(data: BackupDataV7): BackupDataV7 {
+export function sortBackupData(data: BackupDataV8): BackupDataV8 {
   return {
     accounts: [...data.accounts].sort(compareIds),
     categories: [...data.categories].sort(compareIds),
@@ -30,14 +30,18 @@ export function sortBackupData(data: BackupDataV7): BackupDataV7 {
     recurringTransactions: [...data.recurringTransactions].sort(compareIds),
     recurringOccurrences: [...data.recurringOccurrences].sort(compareIds),
     creditCardStatements: [...data.creditCardStatements].sort(compareIds),
-    investmentAccounts: [...data.investmentAccounts].sort(compareInvestmentAccounts),
+    investmentAccounts: [...data.investmentAccounts].sort(compareByAccountId),
     investmentValuations: [...data.investmentValuations].sort(compareIds),
     baseCurrencyCode: data.baseCurrencyCode,
     exchangeRates: [...data.exchangeRates].sort(compareIds),
+    assets: [...data.assets].sort(compareIds),
+    assetValuations: [...data.assetValuations].sort(compareIds),
+    loanAccounts: [...data.loanAccounts].sort(compareByAccountId),
+    loanBalanceAdjustments: [...data.loanBalanceAdjustments].sort(compareIds),
   };
 }
 
-export function createBackupOverview(data: BackupDataV7): BackupOverview {
+export function createBackupOverview(data: BackupDataV8): BackupOverview {
   let oldest: string | null = null;
   let newest: string | null = null;
   for (const transaction of data.transactions) {
@@ -56,6 +60,10 @@ export function createBackupOverview(data: BackupDataV7): BackupOverview {
       creditCardStatements: data.creditCardStatements.length,
       investmentAccounts: data.investmentAccounts.length,
       investmentValuations: data.investmentValuations.length,
+      assets: data.assets.length,
+      assetValuations: data.assetValuations.length,
+      loanAccounts: data.loanAccounts.length,
+      loanBalanceAdjustments: data.loanBalanceAdjustments.length,
     },
     transactionDateRange: { oldest, newest },
   };
@@ -64,10 +72,10 @@ export function createBackupOverview(data: BackupDataV7): BackupOverview {
 export class BackupSerializer {
   constructor(private readonly checksum: BackupChecksumService) {}
 
-  async create(data: BackupDataV7, metadata: BackupMetadata): Promise<BackupFileV7> {
+  async create(data: BackupDataV8, metadata: BackupMetadata): Promise<BackupFileV8> {
     const orderedData = sortBackupData(data);
     const overview = createBackupOverview(orderedData);
-    const draft: BackupFileV7 = {
+    const draft: BackupFileV8 = {
       format: BACKUP_FORMAT,
       formatVersion: CURRENT_BACKUP_FORMAT_VERSION,
       appVersion: metadata.appVersion,
@@ -93,7 +101,7 @@ export class BackupSerializer {
     };
   }
 
-  stringify(file: BackupFileV7): string {
+  stringify(file: BackupFileV8): string {
     return `${JSON.stringify(file, null, 2)}\n`;
   }
 }

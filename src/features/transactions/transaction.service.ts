@@ -187,7 +187,8 @@ export type TransactionActionErrorCode =
   | 'transaction_already_voided'
   | 'editing_voided_transaction'
   | 'linked_refunds_exist'
-  | 'refund_action_not_supported';
+  | 'refund_action_not_supported'
+  | 'loan_payment_action_not_supported';
 
 export class TransactionActionError extends Error {
   constructor(
@@ -326,6 +327,14 @@ export class TransactionService {
         errorText().voidedCannotBeEdited,
       );
     }
+    // The principal split lives only on the loan flow's form; a generic edit would
+    // keep a stale split against a new amount.
+    if (current.loanAccountId) {
+      throw new TransactionActionError(
+        'loan_payment_action_not_supported',
+        errorText().loanPaymentsCannotBeEdited,
+      );
+    }
     if (current.type === 'expense' && await this.repository.hasPostedRefunds(id)) {
       throw new TransactionActionError(
         'linked_refunds_exist',
@@ -435,6 +444,10 @@ export class TransactionService {
       errors.accountId = errorText().selectAccount;
     } else if (!this.isAllowedHistoricalReference(account, input.accountId, original?.accountId)) {
       errors.accountId = errorText().selectActiveAccount;
+    } else if (account?.type === 'loan') {
+      // Income or expense booked on a loan would change the debt without a
+      // principal split; loans move only through their payment and statement flows.
+      errors.accountId = errorText().loanAccountNotAllowed;
     } else if (input.currency !== undefined && account && account.currency !== input.currency) {
       errors.currency = errorText().currencyMismatch;
     }
@@ -578,6 +591,10 @@ export class TransactionService {
       errors,
     );
     if (errors.accountId || errors.destinationAccountId || !source || !destination) return resolved;
+    if (source.type === 'loan') {
+      errors.accountId = errorText().loanCannotBeSource;
+      return resolved;
+    }
 
     if (!Number.isSafeInteger(destinationAmountMinor) || destinationAmountMinor <= 0) {
       errors.destinationAmount = errorText().incompleteTransfer;

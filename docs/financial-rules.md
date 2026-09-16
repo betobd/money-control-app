@@ -66,6 +66,8 @@ stored as floating point.
 - Checking, savings, and cash accounts may transfer at most their current derived available balance. The service rejects a larger transfer before persistence.
 - Credit-card sources are exempt from the insufficient-funds restriction because a negative signed card balance represents debt. A transfer into a credit card increases its signed balance toward zero and may create a positive credit balance when overpaid.
 - A credit-card payment is a normal transfer, not a separate transaction type. It does not affect income, expense, or monthly net cash flow.
+- A loan cuota is an **expense** from the paying account for the whole amount, carrying `loan_account_id` and `loan_principal_minor`; the principal part also raises the loan's signed balance toward zero. The whole cuota counts in expenses, budgets and the monthly ceiling. An extra payment (abono) is a normal transfer into the loan and is not an expense. See [ADR 0010](decisions/0010-assets-and-loans.md).
+- Loans cannot hold income or expenses of their own and cannot be a transfer source. Cuotas cannot be edited (void and record again) or refunded.
 - Bank statement balance and minimum payment are non-financial metadata. They never replace current debt or create an expense.
 - Statement remaining uses the date-based transfer attribution in [credit-cards.md](credit-cards.md); it is not an issuer-level allocation guarantee.
 - Minimum payment and statement balance are copied from the bank. Money Control neither calculates the bank's minimum nor models installment schedules.
@@ -89,7 +91,8 @@ stored as floating point.
 ## 6. Opening balances
 
 - Opening balances may be positive, zero, or negative.
-- Asset opening balances are positive. Credit-card debt is stored internally as a negative balance; the account form accepts the debt as a positive magnitude and normalizes it once when saving.
+- Asset opening balances are positive. Credit-card debt is stored internally as a negative balance; the account form accepts the debt as a positive magnitude and normalizes it once when saving. Loan debt follows the same convention.
+- A loan's balance is its opening balance plus the principal of posted cuotas, transfers in, and statement adjustments (`loan_balance_adjustments`: non-cash differences read from the bank statement, never income or expense).
 - An opening balance may be edited only while the account has no non-voided transactions.
 - Once posted account activity exists, the opening balance is immutable.
 - Later corrections use an adjustment transaction; adjustment behavior is not implemented in the current phase.
@@ -103,6 +106,7 @@ stored as floating point.
 - Archived accounts remain accessible through an archived filter or section.
 - Archived accounts remain included in net worth while they retain a balance; a zero-balance archived account has no numerical effect.
 - Net worth is the direct sum of signed internal balances. Credit-card debt reduces the total, and archiving never changes a balance's sign.
+- **Financial net worth** excludes loan accounts; **total net worth** is every account including loans plus the latest value of each active (not archived) asset. An asset value change is never income. The Reports timeline plots financial net worth.
 - Account names are trimmed. Active names are case-insensitively unique, while archived historical accounts may retain duplicate names.
 
 ## 8. Derived calculations

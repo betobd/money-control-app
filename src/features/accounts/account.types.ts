@@ -8,7 +8,9 @@ export const accountTypes = ['checking', 'savings', 'cash', 'credit_card'] as co
 
 export type CreatableAccountType = (typeof accountTypes)[number];
 
-export type AccountType = CreatableAccountType | 'investment' | 'other';
+// `loan` accounts are created through the Loans flow (with their metadata), never
+// the generic form. Their balance is negative while there is debt.
+export type AccountType = CreatableAccountType | 'investment' | 'loan' | 'other';
 
 export type Account = {
   id: string;

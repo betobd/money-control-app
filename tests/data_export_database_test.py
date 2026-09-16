@@ -79,6 +79,32 @@ database.execute(
      300_000, 30_000, utc, utc),
 )
 
+# A mortgage (format v8 / migration 0017) and one cuota paid from checking.
+database.execute(
+    '''INSERT INTO accounts
+       (id,name,type,currency,opening_balance,is_archived,created_at,updated_at)
+       VALUES ('mortgage','Mortgage','loan','COP',-100000000,0,?,?)''',
+    (utc, utc),
+)
+database.execute(
+    '''INSERT INTO loan_accounts (account_id,payment_category_id,created_at,updated_at)
+       VALUES ('mortgage','food',?,?)''',
+    (utc, utc),
+)
+database.execute(
+    '''INSERT INTO transactions
+       (id,type,status,amount,currency,account_id,category_id,note,transaction_date,created_at,updated_at,
+        base_currency_code,loan_account_id,loan_principal_minor)
+       VALUES ('cuota','expense','posted',1000000,'COP','checking','food',NULL,'2026-07-15',?,?,'COP','mortgage',400000)''',
+    (utc, utc),
+)
+database.execute(
+    '''INSERT INTO loan_balance_adjustments
+       (id,account_id,adjustment_date,amount_minor,statement_balance_minor,created_at,updated_at)
+       VALUES ('uvr','mortgage','2026-07-16',-250000,99850000,?,?)''',
+    (utc, utc),
+)
+
 export_query = '''
 SELECT
   t.id,
@@ -95,7 +121,9 @@ SELECT
   t.note,
   occurrence.id AS recurring_occurrence_id,
   t.created_at,
-  t.updated_at
+  t.updated_at,
+  t.loan_account_id,
+  t.loan_principal_minor
 FROM transactions t
 JOIN accounts source ON source.id = t.account_id
 LEFT JOIN accounts destination ON destination.id = t.destination_account_id
@@ -106,8 +134,37 @@ ORDER BY t.transaction_date ASC, t.created_at ASC, t.id ASC
 '''
 rows = database.execute(export_query, ('2026-07-10', '2026-07-20')).fetchall()
 assert [row['id'] for row in rows] == [
-    'expense', 'income', 'archived', 'transfer', 'card-payment'
+    'expense', 'income', 'archived', 'transfer', 'cuota', 'card-payment'
 ]
+cuota = next(row for row in rows if row['id'] == 'cuota')
+assert (cuota['loan_account_id'], cuota['loan_principal_minor']) == ('mortgage', 400_000)
+# The loan is not the source account: the cuota leaves checking.
+assert cuota['source_account_id'] == 'checking'
+assert all(row['loan_account_id'] is None and row['loan_principal_minor'] is None
+           for row in rows if row['id'] != 'cuota')
+
+# The accounts CSV reads balances from the account repository's derived query;
+# for a loan that is opening balance + repaid principal + statement adjustments.
+loan_balance = database.execute('''
+    SELECT a.type, a.opening_balance + COALESCE(SUM(
+      CASE
+        WHEN t.status <> 'posted' THEN 0
+        WHEN t.type = 'expense' AND t.account_id = a.id THEN -t.amount
+        WHEN t.type = 'expense' AND t.loan_account_id = a.id THEN t.loan_principal_minor
+        WHEN t.type = 'transfer' AND t.destination_account_id = a.id THEN t.amount
+        WHEN t.type = 'transfer' AND t.account_id = a.id THEN -t.amount
+        ELSE 0
+      END
+    ), 0) + COALESCE((
+      SELECT SUM(j.amount_minor) FROM loan_balance_adjustments j WHERE j.account_id = a.id
+    ), 0)
+    FROM accounts a
+    LEFT JOIN transactions t
+      ON t.account_id = a.id OR t.destination_account_id = a.id OR t.loan_account_id = a.id
+    WHERE a.id = 'mortgage'
+    GROUP BY a.id
+''').fetchone()
+assert tuple(loan_balance) == ('loan', -99_850_000)
 assert rows[0]['recurring_occurrence_id'] == 'occurrence'
 assert rows[2]['source_account_name'] == 'Old cash'
 assert rows[2]['category_name'] == '-Old category'

@@ -162,6 +162,29 @@ derive a transaction ledger balance (= net contributions); their **current value
 comes from the latest valuation and is used for net worth (see
 [financial-rules.md](financial-rules.md) §16).
 
+### `assets`, `asset_valuations`, `loan_accounts`, `loan_balance_adjustments`
+
+Migration `0017` ([ADR 0010](decisions/0010-assets-and-loans.md)) adds the `loan`
+account type (rebuilding `accounts` and its dependents from their reported DDL) and:
+
+- `assets`: `id`, `name`, `type` (`property | vehicle | other`), `currency`, `note`,
+  `is_archived` / `archived_at` (archived = sold), audit timestamps.
+- `asset_valuations`: `id`, `asset_id` (FK, cascade delete), non-negative
+  `value_minor` in the asset's currency, `valuation_date`, `note`; unique
+  `(asset_id, valuation_date)`. The latest date is the current value.
+- `loan_accounts`: 1:1 metadata for a `loan` account — `account_id` (PK/FK),
+  optional `asset_id` (FK, `SET NULL` on asset delete), `monthly_payment_minor`,
+  `payment_day` (1–31), `payment_category_id` (expense category, `SET NULL`).
+  Triggers require a loan account and an expense category, and forbid changing a
+  loan's type while its metadata exists.
+- `loan_balance_adjustments`: `id`, `account_id` (loan only, by trigger), signed
+  non-zero `amount_minor`, the `statement_balance_minor` read from the statement,
+  `adjustment_date`, `note`.
+- `transactions.loan_account_id` / `loan_principal_minor`: present together only on
+  an expense (a cuota), principal between 0 and the amount, never the paying
+  account; triggers require a loan account in the payment currency and refuse
+  refunds of a cuota.
+
 ### Device-local notification tables
 
 Migration 0006 adds `notification_settings`, `scheduled_notifications`, and `budget_notification_state`. They contain versioned device preferences, Expo schedule identifiers/idempotency metadata, and threshold delivery state. They contain no transaction notes, notification bodies, PIN/security records, or portable financial data and have no financial foreign keys. Logical backup deliberately excludes all three tables; restore preserves preferences and rebuilds device metadata.

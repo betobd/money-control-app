@@ -144,6 +144,13 @@ export default function RootLayout() {
                 <Stack.Screen name="investments/[id]" />
                 <Stack.Screen name="investment-form" options={{ presentation: 'modal' }} />
                 <Stack.Screen name="investment-valuation-form" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="assets/[id]" />
+                <Stack.Screen name="asset-form" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="asset-valuation-form" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="loans/[id]" />
+                <Stack.Screen name="loan-form" options={{ presentation: 'modal' }} />
+                <Stack.Screen name="loan-payment" options={{ presentation: 'fullScreenModal' }} />
+                <Stack.Screen name="loan-statement" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="pay-credit-card" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="update-credit-card-statement" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="categories" options={{ presentation: 'modal' }} />

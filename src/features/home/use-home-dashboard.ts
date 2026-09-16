@@ -4,6 +4,7 @@ import type { CurrencyCode } from '@/features/currency/currency';
 import { getBaseCurrency } from '@/features/settings/settings';
 
 import { accountService } from '@/features/accounts/accounts';
+import { assetService, summarizeNetWorth } from '@/features/assets/assets';
 import type { EstimatedNetWorth } from '@/features/accounts/account.service';
 import type { BudgetSummary, BudgetView } from '@/features/budgets/budget.types';
 import type { MonthlyBudgetView } from '@/features/budgets/monthly-budget.types';
@@ -20,7 +21,10 @@ import { useFinancialDataRefresh } from '@/hooks/use-financial-data-refresh';
 import { getMessages } from '@/i18n/messages';
 
 type State = {
+  /** Total net worth when the user tracks assets or loans, financial otherwise. */
   netWorth: EstimatedNetWorth;
+  /** True when `netWorth` includes assets and loans (so it is labelled "total"). */
+  netWorthIsTotal: boolean;
   summary: MonthlyTransactionSummary;
   recent: TransactionListItem[];
   budget: BudgetSummary;
@@ -57,6 +61,7 @@ const emptyBudget: BudgetSummary = {
 export function useHomeDashboard() {
   const [data, setData] = useState<State>({
     netWorth: { totalBaseMinor: 0, baseCurrency: getBaseCurrency(), incomplete: false, includesForeign: false, missingCurrencies: [] },
+    netWorthIsTotal: false,
     summary: {
       income: 0,
       grossExpenses: 0,
@@ -91,14 +96,20 @@ export function useHomeDashboard() {
       if (currencies.some((currency) => currency !== rates.baseCurrency)) {
         void exchangeRateService.ensureFreshRates(currencies);
       }
-      const investments = await investmentPortfolioService.getPortfolio(rates);
+      const [investments, assets] = await Promise.all([
+        investmentPortfolioService.getPortfolio(rates),
+        assetService.listViews(rates),
+      ]);
+      // Net worth counts investment accounts at their current valuation, not their
+      // transaction-derived balance (one source per account, no double counting).
+      const breakdown = summarizeNetWorth(
+        withInvestmentCurrentValues(accounts, investments.accounts),
+        assets.map((view) => ({ valueMinor: view.valueMinor, currency: view.asset.currency })),
+        rates,
+      );
       setData({
-        // Net worth counts investment accounts at their current valuation, not their
-        // transaction-derived balance (one source per account, no double counting).
-        netWorth: accountService.estimateNetWorth(
-          withInvestmentCurrentValues(accounts, investments.accounts),
-          rates,
-        ),
+        netWorth: breakdown.hasAssetsOrLoans ? breakdown.total : breakdown.financial,
+        netWorthIsTotal: breakdown.hasAssetsOrLoans,
         summary,
         recent,
         budget: budget.summary,

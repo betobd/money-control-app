@@ -53,7 +53,7 @@ export function PayCreditCardScreen({ accountId }: { accountId: string }) {
   const { accounts } = useAccounts();
   const { details, loading, error: loadError, reload } = useCreditCard(accountId);
   const sources = useMemo(
-    () => accounts.filter((account) => !account.isArchived && account.type !== 'credit_card'),
+    () => accounts.filter((account) => !account.isArchived && account.type !== 'credit_card' && account.type !== 'loan'),
     [accounts],
   );
   const [sourceId, setSourceId] = useState('');

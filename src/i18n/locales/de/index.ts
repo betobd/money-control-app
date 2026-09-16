@@ -19,6 +19,8 @@ import { reports } from './reports';
 import { home } from './home';
 import { budgets } from './budgets';
 import { recurring } from './recurring';
+import { assets } from './assets';
+import { loans } from './loans';
 
 export const de: Messages = {
   common,
@@ -41,4 +43,6 @@ export const de: Messages = {
   home,
   budgets,
   recurring,
+  assets,
+  loans,
 };

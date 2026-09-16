@@ -33,7 +33,8 @@
 - Never use floating-point values for money.
 - Store monetary values as integers in minor units.
 - Transfers must not count as income or expense.
-- Account balances must be reproducible from opening balances and transactions.
+- Account balances must be reproducible from opening balances and transactions (for loans: plus
+  the principal of cuotas and statement adjustments — see docs/decisions/0010-assets-and-loans.md).
 - Do not hard-delete accounts or categories that have related transactions.
 
 ## UI

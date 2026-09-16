@@ -48,6 +48,7 @@ export const reports: typeof en = {
   net: 'Líquido',
   netExpenses: 'Despesas líquidas',
   grossExpenses: 'Despesas brutas',
+  includesLoanPrincipal: (amount: string) => `Inclui ${amount} de principal de empréstimos`,
   refunds: 'Reembolsos',
   averageExpense: 'Despesa média',
   expenseTransactions: 'Transações de despesa',

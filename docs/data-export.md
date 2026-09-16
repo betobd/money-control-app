@@ -106,7 +106,13 @@ Columns:
 18. `created_at`
 19. `updated_at`
 
-`subcategory_id` and `subcategory_name` follow `category_name`. A refund inherits
+`subcategory_id` and `subcategory_name` follow `category_name`. `loan_account_id`
+and `loan_principal_minor` are appended last (after `updated_at`) so every earlier
+column keeps its position: on a loan payment (cuota) they name the loan the payment
+repays and the part of `amount_minor` that was principal (the rest is interest);
+they are blank on every other row. A zero principal (an interest-only cuota) is
+exported as `0`, not blank. The cuota's `source_account_id` is the paying account,
+and the whole amount remains an expense. A refund inherits
 both levels from the expense it refunds. Transfer category fields are blank and both accounts are populated. Expense/income destination fields are blank. Posted and voided history are both included unless status is filtered. When no rows match, no headers-only file is created.
 
 Filename: `money-control-transactions-YYYY-MM-DD-to-YYYY-MM-DD.csv`.
@@ -132,7 +138,11 @@ Columns:
 13. `created_at`
 14. `updated_at`
 
-Card-only columns are blank for non-card accounts. Filename: `money-control-accounts-YYYY-MM-DD.csv`.
+Card-only columns are blank for non-card accounts. Loan accounts (Assets and loans,
+[ADR 0010](decisions/0010-assets-and-loans.md)) export with `type = loan` and a
+negative balance while there is debt: opening balance + repaid cuota principal +
+extra-payment transfers + statement adjustments, the same derived balance the
+Accounts screen shows. Filename: `money-control-accounts-YYYY-MM-DD.csv`.
 
 ## Budget export
 
@@ -272,5 +282,10 @@ No database migration, export-history table, generated-file record, dependency a
 - The action opens the Android share surface rather than retaining a Storage Access Framework directory grant.
 - Notes preferences and export filters are screen-local and not persisted.
 - Recurring occurrences, report timelines/category detail, transaction splits, and CSV headers-only files are not separate exports.
+- Assets, asset values, loan metadata (linked asset, usual cuota, payment day) and loan
+  statement adjustments have no CSV. Every new export kind needs its own card on the
+  Data Export screen, so they were left out of the Assets and loans release; loan
+  balances appear in the accounts CSV and cuotas in the transactions CSV, and the
+  JSON backup (format v8) carries all of it.
 - Files are generated one at a time; there is no ZIP bundle.
 - Physical Android verification remains necessary for provider-specific filename collisions, spreadsheet behavior, large-file latency, and App Lock timing on return.

@@ -158,6 +158,8 @@ function transaction(transactionId, overrides = {}) {
     recurringOccurrenceId: null,
     createdAt: NOW,
     updatedAt: NOW,
+    loanAccountId: null,
+    loanPrincipalMinor: null,
     ...overrides,
   };
 }
@@ -461,4 +463,44 @@ test('investment exports refuse to create a file when there are no investments',
   await assert.rejects(() => service.exportInvestments(), (error) => error instanceof DataExportError && error.code === 'no_data');
   await assert.rejects(() => service.exportInvestmentValuations(), (error) => error instanceof DataExportError && error.code === 'no_data');
   assert.equal(files.calls.length, 0);
+});
+
+test('transaction export appends the loan columns, blank unless the row is a loan payment', async () => {
+  const { files, repository, service } = setup();
+  repository.transactions = [
+    transaction('groceries'),
+    transaction('cuota', {
+      transactionDate: '2026-07-11', amountBaseMinor: 1_500_000, categoryId: 'housing', categoryName: 'Housing',
+      loanAccountId: 'mortgage', loanPrincipalMinor: 600_000, note: null,
+    }),
+    transaction('interest-only', {
+      transactionDate: '2026-07-12', amountBaseMinor: 900_000, categoryId: 'housing', categoryName: 'Housing',
+      loanAccountId: 'mortgage', loanPrincipalMinor: 0, note: null,
+    }),
+  ];
+  const filters = {
+    ...createDefaultTransactionListFilters(TODAY),
+    datePreset: 'custom', customDateFrom: '2026-07-10', customDateTo: '2026-07-12',
+  };
+  await service.exportTransactions({ filters, includeNotes: false });
+  const lines = files.calls[0].contents.replace('\uFEFF', '').split('\r\n');
+  const headers = lines[0].split(',');
+  assert.deepEqual(headers.slice(-4), ['created_at', 'updated_at', 'loan_account_id', 'loan_principal_minor']);
+  // Existing columns keep their positions.
+  assert.equal(headers.indexOf('transaction_id'), 0);
+  assert.equal(headers.indexOf('recurring_occurrence_id'), 25);
+  assert.match(lines[1], /^groceries,.*,2026-07-21T15:00:00.000Z,2026-07-21T15:00:00.000Z,,$/);
+  assert.match(lines[2], /^cuota,2026-07-11,expense,posted,.*,mortgage,600000$/);
+  // A zero principal is a value, not a blank.
+  assert.match(lines[3], /^interest-only,.*,mortgage,0$/);
+});
+
+test('accounts export lists a loan with its type and negative balance, and no card fields', async () => {
+  const { accounts, files, service } = setup();
+  accounts.values.push(account('mortgage', {
+    name: 'Mortgage', type: 'loan', openingBalance: -200_000_000, balance: -199_150_000,
+  }));
+  await service.exportAccounts();
+  const csv = files.calls[0].contents;
+  assert.match(csv, /mortgage,Mortgage,loan,active,COP,-200000000,-199150000,-199150000,,,,,,,,,/);
 });

@@ -49,6 +49,7 @@ export const reports: typeof en = {
   net: 'Netto',
   netExpenses: 'Uscite nette',
   grossExpenses: 'Uscite lorde',
+  includesLoanPrincipal: (amount: string) => `Include ${amount} di capitale dei prestiti`,
   refunds: 'Rimborsi',
   averageExpense: 'Uscita media',
   expenseTransactions: 'Movimenti di uscita',

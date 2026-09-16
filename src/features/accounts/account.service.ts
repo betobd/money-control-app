@@ -24,6 +24,47 @@ export type EstimatedNetWorth = {
   missingCurrencies: CurrencyCode[];
 };
 
+/**
+ * Sums amounts held in several currencies into the base currency. Base-currency
+ * amounts contribute exactly; foreign ones are converted at the saved valuation
+ * rate. An amount whose currency has no rate is excluded and the result is marked
+ * incomplete — never counted as zero, which would read as a real total. Shared by
+ * net worth, its sections, and asset values.
+ */
+export function estimateBaseTotal(
+  items: readonly { balance: number; currency: CurrencyCode }[],
+  rates: ValuationRates,
+): EstimatedNetWorth {
+  let total = 0;
+  let incomplete = false;
+  let includesForeign = false;
+  const missing = new Set<CurrencyCode>();
+  for (const item of items) {
+    if (item.currency === rates.baseCurrency) {
+      total += item.balance;
+      continue;
+    }
+    includesForeign = true;
+    const valued = rates.toBase(item.balance, item.currency);
+    if (valued === null) {
+      incomplete = true;
+      missing.add(item.currency);
+      continue;
+    }
+    total += valued;
+  }
+  if (!Number.isSafeInteger(total)) {
+    throw new Error('Net worth exceeds the supported safe integer range.');
+  }
+  return {
+    totalBaseMinor: incomplete && includesForeign ? null : total,
+    baseCurrency: rates.baseCurrency,
+    incomplete,
+    includesForeign,
+    missingCurrencies: [...missing],
+  };
+}
+
 export class AccountValidationError extends Error {
   constructor(public readonly fields: AccountValidationErrors) {
     super('Account validation failed.');
@@ -256,34 +297,7 @@ export class AccountService {
     accountsWithBalances: AccountWithBalance[],
     rates: ValuationRates,
   ): EstimatedNetWorth {
-    let total = 0;
-    let incomplete = false;
-    let includesForeign = false;
-    const missing = new Set<CurrencyCode>();
-    for (const account of accountsWithBalances) {
-      if (account.currency === rates.baseCurrency) {
-        total += account.balance;
-        continue;
-      }
-      includesForeign = true;
-      const valued = rates.toBase(account.balance, account.currency);
-      if (valued === null) {
-        incomplete = true;
-        missing.add(account.currency);
-        continue;
-      }
-      total += valued;
-    }
-    if (!Number.isSafeInteger(total)) {
-      throw new Error('Net worth exceeds the supported safe integer range.');
-    }
-    return {
-      totalBaseMinor: incomplete && includesForeign ? null : total,
-      baseCurrency: rates.baseCurrency,
-      incomplete,
-      includesForeign,
-      missingCurrencies: [...missing],
-    };
+    return estimateBaseTotal(accountsWithBalances, rates);
   }
 
   private async validate(

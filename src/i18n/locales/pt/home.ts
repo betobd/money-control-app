@@ -10,6 +10,8 @@ export const home: typeof en = {
 
   totalBalance: 'Saldo total',
   estimatedNetWorth: 'Patrimônio líquido estimado',
+  totalNetWorth: 'Patrimônio total',
+  estimatedTotalNetWorth: 'Patrimônio total estimado',
   netWorthIncompleteLabel: (currencies) =>
     `O patrimônio líquido estimado está incompleto porque não há taxa de câmbio para ${currencies}`,
   estimatedIncomplete: 'Estimado — incompleto',

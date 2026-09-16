@@ -5,6 +5,7 @@ import {
   type BackupDataV5,
   type BackupDataV6,
   type BackupDataV7,
+  type BackupDataV8,
   type BackupFile,
   type BackupRecurringOccurrence,
   type BackupRecurringOccurrenceV5,
@@ -15,6 +16,7 @@ import {
   type BackupTransactionV3,
   type BackupTransactionV5,
   type BackupTransactionV6,
+  type BackupTransactionV7,
 } from './backup.types';
 import { getMessages } from '@/i18n/messages';
 
@@ -97,7 +99,7 @@ function toV7Data(data: BackupDataV6): BackupDataV7 {
     ...rest,
     baseCurrencyCode: 'COP',
     exchangeRates: exchangeRate ? [exchangeRate] : [],
-    transactions: data.transactions.map((transaction: BackupTransactionV6): BackupTransaction => ({
+    transactions: data.transactions.map((transaction: BackupTransactionV6): BackupTransactionV7 => ({
       ...transaction,
       baseCurrencyCode: transaction.type === 'transfer' ? null : 'COP',
       exchangeRateBaseCode: transaction.exchangeRateScaled === null ? null : 'USD',
@@ -106,20 +108,42 @@ function toV7Data(data: BackupDataV6): BackupDataV7 {
   };
 }
 
+/**
+ * Upgrades a v1–v7 payload to v8 by adding what could not exist yet.
+ *
+ * Assets and loans arrived with format v8, so an older file has none: the four
+ * collections are empty and no transaction is a loan payment. The same statement
+ * migration 0017 makes about an upgraded database, whose new columns are NULL.
+ */
+function toV8Data(data: BackupDataV7): BackupDataV8 {
+  return {
+    ...data,
+    transactions: data.transactions.map((transaction: BackupTransactionV7): BackupTransaction => ({
+      ...transaction,
+      loanAccountId: null,
+      loanPrincipalMinor: null,
+    })),
+    assets: [],
+    assetValuations: [],
+    loanAccounts: [],
+    loanBalanceAdjustments: [],
+  };
+}
+
 export class BackupFormatMigrator {
   assertSupported(version: number): void {
     if (
       version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5
-      && version !== 6 && version !== CURRENT_BACKUP_FORMAT_VERSION
+      && version !== 6 && version !== 7 && version !== CURRENT_BACKUP_FORMAT_VERSION
     ) {
       throw new UnsupportedBackupVersionError(version);
     }
   }
 
-  migrate(file: BackupFile): BackupDataV7 {
+  migrate(file: BackupFile): BackupDataV8 {
     switch (file.formatVersion) {
       case 1:
-        return toV7Data(toV6Data({
+        return toV8Data(toV7Data(toV6Data({
           ...file.data,
           accounts: file.data.accounts.map((account) => ({
             ...account,
@@ -130,28 +154,30 @@ export class BackupFormatMigrator {
           creditCardStatements: [],
           exchangeRate: null,
           ...noInvestments(),
-        }));
+        })));
       case 2:
-        return toV7Data(toV6Data({
+        return toV8Data(toV7Data(toV6Data({
           ...file.data,
           transactions: file.data.transactions.map(toV5Transaction),
           exchangeRate: null,
           ...noInvestments(),
-        }));
+        })));
       case 3:
-        return toV7Data(toV6Data({
+        return toV8Data(toV7Data(toV6Data({
           ...file.data,
           transactions: file.data.transactions.map(toV5Transaction),
           exchangeRate: null,
           ...noInvestments(),
-        }));
+        })));
       case 4:
-        return toV7Data(toV6Data({ ...file.data, ...noInvestments() }));
+        return toV8Data(toV7Data(toV6Data({ ...file.data, ...noInvestments() })));
       case 5:
-        return toV7Data(toV6Data(file.data));
+        return toV8Data(toV7Data(toV6Data(file.data)));
       case 6:
-        return toV7Data(file.data);
+        return toV8Data(toV7Data(file.data));
       case 7:
+        return toV8Data(file.data);
+      case 8:
         return file.data;
     }
   }

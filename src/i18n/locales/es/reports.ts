@@ -46,6 +46,7 @@ export const reports: typeof en = {
   net: 'Neto',
   netExpenses: 'Gastos netos',
   grossExpenses: 'Gastos brutos',
+  includesLoanPrincipal: (amount: string) => `Incluye ${amount} de capital de préstamos`,
   refunds: 'Reembolsos',
   averageExpense: 'Gasto promedio',
   expenseTransactions: 'Movimientos de gasto',

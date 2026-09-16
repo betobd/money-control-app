@@ -4,6 +4,7 @@ import { database } from '@/database/client';
 import {
   accounts,
   creditCardStatements,
+  loanBalanceAdjustments,
   recurringOccurrences,
   recurringTransactions,
   transactionSplits,
@@ -34,8 +35,17 @@ export class SQLiteAccountRepository implements AccountRepository {
           when ${transactions.type} = 'refund' and ${transactions.accountId} = ${accounts.id} then ${transactions.amount}
           when ${transactions.type} = 'transfer' and ${transactions.accountId} = ${accounts.id} then -${transactions.amount}
           when ${transactions.type} = 'transfer' and ${transactions.destinationAccountId} = ${accounts.id} then coalesce(${transactions.destinationAmountMinor}, ${transactions.amount})
+          -- A loan payment principal repays the loan it names (the paying
+          -- account's side is the expense case above).
+          when ${transactions.type} = 'expense' and ${transactions.loanAccountId} = ${accounts.id} then ${transactions.loanPrincipalMinor}
           else 0
         end
+      ), 0)
+      -- Non-cash statement adjustments (loans only). A correlated subquery, not a
+      -- join, so it cannot multiply the transaction rows being summed.
+      + coalesce((
+        select sum(${loanBalanceAdjustments.amountMinor}) from ${loanBalanceAdjustments}
+        where ${loanBalanceAdjustments.accountId} = ${accounts.id}
       ), 0)
     `.mapWith(Number);
 
@@ -44,7 +54,11 @@ export class SQLiteAccountRepository implements AccountRepository {
       .from(accounts)
       .leftJoin(
         transactions,
-        or(eq(transactions.accountId, accounts.id), eq(transactions.destinationAccountId, accounts.id)),
+        or(
+          eq(transactions.accountId, accounts.id),
+          eq(transactions.destinationAccountId, accounts.id),
+          eq(transactions.loanAccountId, accounts.id),
+        ),
       )
       .where(includeArchived ? undefined : eq(accounts.isArchived, false))
       .groupBy(accounts.id)
@@ -65,11 +79,11 @@ export class SQLiteAccountRepository implements AccountRepository {
     const account = (await this.list(true)).find((candidate) => candidate.id === id) ?? null;
     if (!account) return { account: null, hasFinancialReferences: false };
 
-    const [transactionReference, statementReference, splitReference, recurringReference, occurrenceReference] = await Promise.all([
+    const [transactionReference, statementReference, splitReference, recurringReference, occurrenceReference, adjustmentReference] = await Promise.all([
       database
         .select({ id: transactions.id })
         .from(transactions)
-        .where(or(eq(transactions.accountId, id), eq(transactions.destinationAccountId, id)))
+        .where(or(eq(transactions.accountId, id), eq(transactions.destinationAccountId, id), eq(transactions.loanAccountId, id)))
         .limit(1),
       database
         .select({ id: creditCardStatements.id })
@@ -94,12 +108,18 @@ export class SQLiteAccountRepository implements AccountRepository {
           eq(recurringOccurrences.destinationAccountId, id),
         ))
         .limit(1),
+      database
+        .select({ id: loanBalanceAdjustments.id })
+        .from(loanBalanceAdjustments)
+        .where(eq(loanBalanceAdjustments.accountId, id))
+        .limit(1),
     ]);
 
     return {
       account,
       hasFinancialReferences: Boolean(
-        transactionReference[0] || splitReference[0] || recurringReference[0] || occurrenceReference[0] || statementReference[0],
+        transactionReference[0] || splitReference[0] || recurringReference[0] || occurrenceReference[0] || statementReference[0]
+          || adjustmentReference[0],
       ),
     };
   }
@@ -122,11 +142,17 @@ export class SQLiteAccountRepository implements AccountRepository {
       .where(
         and(
           eq(transactions.status, 'posted'),
-          or(eq(transactions.accountId, id), eq(transactions.destinationAccountId, id)),
+          or(eq(transactions.accountId, id), eq(transactions.destinationAccountId, id), eq(transactions.loanAccountId, id)),
         ),
       )
       .limit(1);
-    return Boolean(row);
+    if (row) return true;
+    const [adjustment] = await database
+      .select({ id: loanBalanceAdjustments.id })
+      .from(loanBalanceAdjustments)
+      .where(eq(loanBalanceAdjustments.accountId, id))
+      .limit(1);
+    return Boolean(adjustment);
   }
 
   async hasCreditCardStatements(id: string): Promise<boolean> {

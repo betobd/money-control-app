@@ -10,6 +10,8 @@ export const home = {
   // Balance hero
   totalBalance: 'Total balance',
   estimatedNetWorth: 'Estimated net worth',
+  totalNetWorth: 'Total net worth',
+  estimatedTotalNetWorth: 'Estimated total net worth',
   netWorthIncompleteLabel: (currencies: string) =>
     `Estimated net worth is incomplete because no exchange rate is available for ${currencies}`,
   estimatedIncomplete: 'Estimated — incomplete',

@@ -88,6 +88,10 @@ export type TransactionExportRow = {
   recurringOccurrenceId: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The loan a cuota repays; null on every row that is not a loan payment. */
+  loanAccountId: string | null;
+  /** The part of a cuota that repaid principal; the rest of the amount is interest. */
+  loanPrincipalMinor: number | null;
 };
 
 export type TransactionExportCount = {

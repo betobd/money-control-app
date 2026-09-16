@@ -147,11 +147,12 @@ export function RecurringTransactionEditor(props: RuleProps | OccurrenceProps) {
           : null,
       }
     : null;
+  // A loan cannot be the account of an income or expense, nor send a transfer.
   const pickerAccounts = picker === 'source'
-    ? activeAccounts.filter((account) => account.id !== destinationAccountId)
+    ? activeAccounts.filter((account) => account.id !== destinationAccountId && account.type !== 'loan')
     : picker === 'destination'
       ? activeAccounts.filter((account) => account.id !== accountId)
-      : activeAccounts;
+      : activeAccounts.filter((account) => account.type !== 'loan');
 
   function changeType(next: TransactionFormType) {
     setType(next);

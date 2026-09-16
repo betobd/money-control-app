@@ -275,6 +275,9 @@ export class DataExportService {
       { header: 'recurring_occurrence_id', value: (row) => row.recurringOccurrenceId },
       { header: 'created_at', value: (row) => row.createdAt },
       { header: 'updated_at', value: (row) => row.updatedAt },
+      // Appended rather than inserted so every earlier column keeps its position.
+      { header: 'loan_account_id', value: (row) => row.loanAccountId },
+      { header: 'loan_principal_minor', value: (row) => row.loanPrincipalMinor },
     ];
     return this.write(
       'transactions',

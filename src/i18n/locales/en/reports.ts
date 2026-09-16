@@ -46,6 +46,7 @@ export const reports = {
   net: 'Net',
   netExpenses: 'Net expenses',
   grossExpenses: 'Gross expenses',
+  includesLoanPrincipal: (amount: string) => `Includes ${amount} of loan principal`,
   refunds: 'Refunds',
   averageExpense: 'Average expense',
   expenseTransactions: 'Expense transactions',

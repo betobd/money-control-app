@@ -117,7 +117,17 @@ export type TransactionSnapshotFields = {
   destinationCurrencyCode: CurrencyCode | null;
 };
 
-type RecordBase = Omit<TransactionInputBase, 'exchangeRate'> & TransactionMetadata & TransactionSnapshotFields;
+/**
+ * A loan payment (cuota): an expense whose `loanPrincipalMinor` part also repays
+ * `loanAccountId`. The whole amount is the expense; the principal lowers the debt.
+ * Absent or null on every other row. Written only by the Loans flow.
+ */
+export type LoanPaymentFields = {
+  loanAccountId?: string | null;
+  loanPrincipalMinor?: number | null;
+};
+
+type RecordBase = Omit<TransactionInputBase, 'exchangeRate'> & TransactionMetadata & TransactionSnapshotFields & LoanPaymentFields;
 
 export type TransactionRecord =
   | (RecordBase & {

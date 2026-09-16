@@ -10,12 +10,16 @@ import {
 } from './backup.repository';
 import type {
   BackupAccount,
+  BackupAsset,
+  BackupAssetValuation,
+  BackupLoanAccount,
+  BackupLoanBalanceAdjustment,
   BackupCreditCardStatement,
   BackupBudget,
   BackupBudgetRule,
   BackupMonthlyBudget,
   BackupCategory,
-  BackupDataV7,
+  BackupDataV8,
   BackupExchangeRate,
   BackupInvestmentAccount,
   BackupInvestmentValuation,
@@ -29,6 +33,7 @@ import type {
 type SqlAccount = Omit<BackupAccount, 'isArchived'> & { isArchived: number };
 type SqlCategory = Omit<BackupCategory, 'isArchived'> & { isArchived: number };
 type SqlRecurring = Omit<BackupRecurringTransaction, 'isActive'> & { isActive: number };
+type SqlAsset = Omit<BackupAsset, 'isArchived'> & { isArchived: number };
 
 type OverviewRow = {
   accounts: number;
@@ -41,6 +46,10 @@ type OverviewRow = {
   creditCardStatements: number;
   investmentAccounts: number;
   investmentValuations: number;
+  assets: number;
+  assetValuations: number;
+  loanAccounts: number;
+  loanBalanceAdjustments: number;
   oldest: string | null;
   newest: string | null;
 };
@@ -72,6 +81,10 @@ async function readOverview(database: SQLiteDatabase): Promise<BackupOverview> {
       (SELECT count(*) FROM credit_card_statements) AS creditCardStatements,
       (SELECT count(*) FROM investment_accounts) AS investmentAccounts,
       (SELECT count(*) FROM investment_valuations) AS investmentValuations,
+      (SELECT count(*) FROM assets) AS assets,
+      (SELECT count(*) FROM asset_valuations) AS assetValuations,
+      (SELECT count(*) FROM loan_accounts) AS loanAccounts,
+      (SELECT count(*) FROM loan_balance_adjustments) AS loanBalanceAdjustments,
       (SELECT min(transaction_date) FROM transactions) AS oldest,
       (SELECT max(transaction_date) FROM transactions) AS newest
   `);
@@ -87,6 +100,10 @@ async function readOverview(database: SQLiteDatabase): Promise<BackupOverview> {
       creditCardStatements: Number(row?.creditCardStatements ?? 0),
       investmentAccounts: Number(row?.investmentAccounts ?? 0),
       investmentValuations: Number(row?.investmentValuations ?? 0),
+      assets: Number(row?.assets ?? 0),
+      assetValuations: Number(row?.assetValuations ?? 0),
+      loanAccounts: Number(row?.loanAccounts ?? 0),
+      loanBalanceAdjustments: Number(row?.loanBalanceAdjustments ?? 0),
     },
     transactionDateRange: {
       oldest: row?.oldest ?? null,
@@ -95,7 +112,7 @@ async function readOverview(database: SQLiteDatabase): Promise<BackupOverview> {
   };
 }
 
-async function readSnapshot(database: SQLiteDatabase): Promise<BackupDataV7> {
+async function readSnapshot(database: SQLiteDatabase): Promise<BackupDataV8> {
   const accounts = await database.getAllAsync<SqlAccount>(`
     SELECT id, name, type, currency, opening_balance AS openingBalance,
       credit_limit AS creditLimit, statement_closing_day AS statementClosingDay,
@@ -123,6 +140,7 @@ async function readSnapshot(database: SQLiteDatabase): Promise<BackupDataV7> {
       exchange_rate_source AS exchangeRateSource,
       destination_amount_minor AS destinationAmountMinor,
       destination_currency_code AS destinationCurrencyCode,
+      loan_account_id AS loanAccountId, loan_principal_minor AS loanPrincipalMinor,
       note, transaction_date AS transactionDate,
       created_at AS createdAt, updated_at AS updatedAt
     FROM transactions ORDER BY id
@@ -200,6 +218,29 @@ async function readSnapshot(database: SQLiteDatabase): Promise<BackupDataV7> {
       valuation_date AS valuationDate, note, created_at AS createdAt, updated_at AS updatedAt
     FROM investment_valuations ORDER BY id
   `);
+  const assets = await database.getAllAsync<SqlAsset>(`
+    SELECT id, name, type, currency, note, is_archived AS isArchived,
+      archived_at AS archivedAt, created_at AS createdAt, updated_at AS updatedAt
+    FROM assets ORDER BY id
+  `);
+  const assetValuations = await database.getAllAsync<BackupAssetValuation>(`
+    SELECT id, asset_id AS assetId, value_minor AS valueMinor,
+      valuation_date AS valuationDate, note, created_at AS createdAt, updated_at AS updatedAt
+    FROM asset_valuations ORDER BY id
+  `);
+  const loanAccounts = await database.getAllAsync<BackupLoanAccount>(`
+    SELECT account_id AS accountId, asset_id AS assetId,
+      monthly_payment_minor AS monthlyPaymentMinor, payment_day AS paymentDay,
+      payment_category_id AS paymentCategoryId,
+      created_at AS createdAt, updated_at AS updatedAt
+    FROM loan_accounts ORDER BY account_id
+  `);
+  const loanBalanceAdjustments = await database.getAllAsync<BackupLoanBalanceAdjustment>(`
+    SELECT id, account_id AS accountId, adjustment_date AS adjustmentDate,
+      amount_minor AS amountMinor, statement_balance_minor AS statementBalanceMinor,
+      note, created_at AS createdAt, updated_at AS updatedAt
+    FROM loan_balance_adjustments ORDER BY id
+  `);
 
   return {
     accounts: accounts.map((row) => ({ ...row, isArchived: row.isArchived === 1 })),
@@ -219,10 +260,32 @@ async function readSnapshot(database: SQLiteDatabase): Promise<BackupDataV7> {
     investmentValuations,
     baseCurrencyCode,
     exchangeRates,
+    assets: assets.map((row) => ({ ...row, isArchived: row.isArchived === 1 })),
+    assetValuations,
+    loanAccounts,
+    loanBalanceAdjustments,
   };
 }
 
-async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV7): Promise<void> {
+async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV8): Promise<void> {
+  // Assets have no parents, and valuations and loan metadata depend on them.
+  await insertRows(database, `
+    INSERT INTO assets (
+      id, name, type, currency, note, is_archived, archived_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `, data.assets.map((row) => [
+    row.id, row.name, row.type, row.currency, row.note, row.isArchived ? 1 : 0,
+    row.archivedAt, row.createdAt, row.updatedAt,
+  ]));
+
+  await insertRows(database, `
+    INSERT INTO asset_valuations (
+      id, asset_id, value_minor, valuation_date, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `, data.assetValuations.map((row) => [
+    row.id, row.assetId, row.valueMinor, row.valuationDate, row.note, row.createdAt, row.updatedAt,
+  ]));
+
   await insertRows(database, `
     INSERT INTO accounts (
       id, name, type, currency, opening_balance, credit_limit,
@@ -262,6 +325,20 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV7): Pro
     row.archivedAt, row.createdAt, row.updatedAt,
   ]));
 
+  // Loan metadata after its account (loan_accounts_type_insert_guard), its asset,
+  // and its payment category (loan_accounts_category_guard).
+  await insertRows(database, `
+    INSERT INTO loan_accounts (
+      account_id, asset_id, monthly_payment_minor, payment_day, payment_category_id,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+  `, data.loanAccounts.map((row) => [
+    row.accountId, row.assetId, row.monthlyPaymentMinor, row.paymentDay, row.paymentCategoryId,
+    row.createdAt, row.updatedAt,
+  ]));
+
+  // Loan payments need their loan account to exist already
+  // (transactions_loan_payment_insert_guard), which it does: accounts come first.
   await insertRows(database, `
     INSERT INTO transactions (
       id, type, status, amount, currency, account_id, destination_account_id,
@@ -271,8 +348,9 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV7): Pro
       exchange_rate_base_code, exchange_rate_quote_code,
       exchange_rate_date, exchange_rate_source,
       destination_amount_minor, destination_currency_code,
+      loan_account_id, loan_principal_minor,
       note, transaction_date, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     ...data.transactions.filter((row) => row.type !== 'refund'),
     ...data.transactions.filter((row) => row.type === 'refund'),
@@ -284,7 +362,18 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV7): Pro
     row.exchangeRateBaseCode, row.exchangeRateQuoteCode,
     row.exchangeRateDate, row.exchangeRateSource,
     row.destinationAmountMinor, row.destinationCurrencyCode,
+    row.loanAccountId, row.loanPrincipalMinor,
     row.note, row.transactionDate, row.createdAt, row.updatedAt,
+  ]));
+
+  await insertRows(database, `
+    INSERT INTO loan_balance_adjustments (
+      id, account_id, adjustment_date, amount_minor, statement_balance_minor, note,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `, data.loanBalanceAdjustments.map((row) => [
+    row.id, row.accountId, row.adjustmentDate, row.amountMinor, row.statementBalanceMinor, row.note,
+    row.createdAt, row.updatedAt,
   ]));
 
   await insertRows(database, `
@@ -391,7 +480,7 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV7): Pro
 
 async function runPostRestoreChecks(
   database: SQLiteDatabase,
-  data: BackupDataV7,
+  data: BackupDataV8,
 ): Promise<BackupOverview> {
   const actual = await readOverview(database);
   const expected = createBackupOverview(data);
@@ -446,6 +535,34 @@ async function runPostRestoreChecks(
     throw new BackupRestoreError('domain_integrity_failed', getMessages().backup.restoredCategoryRelationships);
   }
 
+  // Assets and loans (migration 0017). The triggers enforce each rule on write;
+  // this proves the restored set holds them together.
+  const loans = await database.getFirstAsync<{ violations: number }>(`
+    SELECT
+      (SELECT count(*) FROM loan_accounts AS l
+        JOIN accounts AS a ON a.id = l.account_id
+        WHERE a.type <> 'loan')
+      + (SELECT count(*) FROM accounts AS a
+        WHERE a.type = 'loan'
+          AND NOT EXISTS (SELECT 1 FROM loan_accounts AS l WHERE l.account_id = a.id))
+      + (SELECT count(*) FROM loan_accounts AS l
+        JOIN categories AS c ON c.id = l.payment_category_id
+        WHERE c.type <> 'expense')
+      + (SELECT count(*) FROM loan_balance_adjustments AS j
+        JOIN accounts AS a ON a.id = j.account_id
+        WHERE a.type <> 'loan')
+      + (SELECT count(*) FROM transactions AS t
+        JOIN accounts AS a ON a.id = t.loan_account_id
+        WHERE a.type <> 'loan' OR a.currency <> t.currency)
+      + (SELECT count(*) FROM transactions AS r
+        JOIN transactions AS o ON o.id = r.original_transaction_id
+        WHERE r.type = 'refund' AND o.loan_account_id IS NOT NULL)
+      AS violations
+  `);
+  if (Number(loans?.violations ?? 0) !== 0) {
+    throw new BackupRestoreError('domain_integrity_failed', getMessages().backup.restoredLoanRelationships);
+  }
+
   const foreignKeyIssues = await database.getAllAsync<{
     table: string;
     rowid: number;
@@ -468,8 +585,8 @@ export class SQLiteBackupRepository implements BackupRepository {
     return readOverview(sqlite);
   }
 
-  async readSnapshot(): Promise<BackupDataV7> {
-    let snapshot: BackupDataV7 | undefined;
+  async readSnapshot(): Promise<BackupDataV8> {
+    let snapshot: BackupDataV8 | undefined;
     await sqlite.withExclusiveTransactionAsync(async (transaction) => {
       snapshot = await readSnapshot(transaction);
     });
@@ -477,10 +594,16 @@ export class SQLiteBackupRepository implements BackupRepository {
     return snapshot;
   }
 
-  async replaceAll(data: BackupDataV7): Promise<BackupOverview> {
+  async replaceAll(data: BackupDataV8): Promise<BackupOverview> {
     let overview: BackupOverview | undefined;
     await sqlite.withExclusiveTransactionAsync(async (transaction) => {
       await transaction.execAsync(`
+        -- Loan rows reference accounts, assets and categories; asset valuations
+        -- reference assets. They go before every table they point at.
+        DELETE FROM loan_balance_adjustments;
+        DELETE FROM loan_accounts;
+        DELETE FROM asset_valuations;
+        DELETE FROM assets;
         DELETE FROM investment_valuations;
         DELETE FROM investment_accounts;
         DELETE FROM exchange_rates;

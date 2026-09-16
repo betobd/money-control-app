@@ -123,7 +123,9 @@ export class BackupService {
               ? this.validator.validateV5(envelope.raw)
               : envelope.formatVersion === 6
                 ? this.validator.validateV6(envelope.raw)
-                : this.validator.validateV7(envelope.raw);
+                : envelope.formatVersion === 7
+                  ? this.validator.validateV7(envelope.raw)
+                  : this.validator.validateV8(envelope.raw);
     return this.validateFile(file);
   }
 

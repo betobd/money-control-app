@@ -89,6 +89,11 @@ export default function HomeScreen() {
     />
   );
 
+  // With assets or loans the headline is total net worth, so it is labelled as such.
+  const netWorthLabel = dashboard.netWorthIsTotal
+    ? dashboard.netWorth.includesForeign ? t.home.estimatedTotalNetWorth : t.home.totalNetWorth
+    : dashboard.netWorth.includesForeign ? t.home.estimatedNetWorth : t.home.totalBalance;
+
   const net = dashboard.summary.net;
   const netUp = net >= 0;
   const netColor = netUp ? theme.income : theme.expense;
@@ -139,12 +144,12 @@ export default function HomeScreen() {
         accessibilityLabel={
           dashboard.netWorth.totalBaseMinor === null
             ? t.home.netWorthIncompleteLabel(dashboard.netWorth.missingCurrencies.join(', '))
-            : `${dashboard.netWorth.includesForeign ? t.home.estimatedNetWorth : t.home.totalBalance} ${formatBase(dashboard.netWorth.totalBaseMinor)} ${currencyName(dashboard.netWorth.baseCurrency)}`
+            : `${netWorthLabel} ${formatBase(dashboard.netWorth.totalBaseMinor)} ${currencyName(dashboard.netWorth.baseCurrency)}`
         }
         style={styles.hero}
         variant="hero">
         <Overline color={theme.mutedText}>
-          {`${dashboard.netWorth.includesForeign ? t.home.estimatedNetWorth : t.home.totalBalance} · ${dashboard.netWorth.baseCurrency}`}
+          {`${netWorthLabel} · ${dashboard.netWorth.baseCurrency}`}
         </Overline>
         {dashboard.netWorth.totalBaseMinor === null ? (
           <Text numberOfLines={1} style={[styles.heroBalance, { color: theme.warning }]}>{t.home.estimatedIncomplete}</Text>

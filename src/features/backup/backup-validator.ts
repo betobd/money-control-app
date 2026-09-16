@@ -16,6 +16,7 @@ import {
   type BackupFileV5,
   type BackupFileV6,
   type BackupFileV7,
+  type BackupFileV8,
 } from './backup.types';
 
 export type BackupValidationIssueCode =
@@ -39,7 +40,7 @@ export type BackupValidationIssue = {
 };
 
 /** Every format version this validator knows how to read. */
-type BackupFormatVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+type BackupFormatVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export class BackupValidationError extends Error {
   constructor(public readonly issues: BackupValidationIssue[]) {
@@ -324,9 +325,11 @@ function validateTransactionShape(
 }
 
 function validateAccountRows(rows: unknown[], issues: ValidationIssues, version: BackupFormatVersion): void {
-  const accountTypes = version >= 5
-    ? ['checking', 'savings', 'credit_card', 'cash', 'investment', 'other']
-    : ['checking', 'savings', 'credit_card', 'cash', 'other'];
+  const accountTypes = version >= 8
+    ? ['checking', 'savings', 'credit_card', 'cash', 'investment', 'loan', 'other']
+    : version >= 5
+      ? ['checking', 'savings', 'credit_card', 'cash', 'investment', 'other']
+      : ['checking', 'savings', 'credit_card', 'cash', 'other'];
   rows.forEach((value, index) => {
     const path = `data.accounts[${index}]`;
     const row = requireRecord(value, path, issues);
@@ -398,7 +401,7 @@ function validateCreditCardStatementRows(rows: unknown[], issues: ValidationIssu
  * {@link supportsRefunds}: an equality check against "the current version" stops
  * applying the moment a new version is added.
  */
-function supportsCategoryHierarchy(file: BackupFile): file is BackupFileV6 | BackupFileV7 {
+function supportsCategoryHierarchy(file: BackupFile): file is BackupFileV6 | BackupFileV7 | BackupFileV8 {
   return file.formatVersion >= 6;
 }
 
@@ -409,8 +412,13 @@ function supportsCategoryHierarchy(file: BackupFile): file is BackupFileV6 | Bac
  */
 function supportsRefunds(
   file: BackupFile,
-): file is BackupFileV3 | BackupFileV4 | BackupFileV5 | BackupFileV6 | BackupFileV7 {
+): file is BackupFileV3 | BackupFileV4 | BackupFileV5 | BackupFileV6 | BackupFileV7 | BackupFileV8 {
   return file.formatVersion >= 3;
+}
+
+/** Assets and loans exist from v8 on (`>=` for the reason given above). */
+function supportsAssetsAndLoans(file: BackupFile): file is BackupFileV8 {
+  return file.formatVersion >= 8;
 }
 
 function validateCategoryRows(
@@ -497,6 +505,101 @@ function validateInvestmentValuationRows(rows: unknown[], issues: ValidationIssu
     validateNullableString(row.note, `${path}.note`, issues);
     validateAuditFields(row, path, issues);
   });
+}
+
+function validateAssetRows(rows: unknown[], issues: ValidationIssues, version: BackupFormatVersion): void {
+  rows.forEach((value, index) => {
+    const path = `data.assets[${index}]`;
+    const row = requireRecord(value, path, issues);
+    if (!row) return;
+    validateId(row.id, `${path}.id`, issues);
+    validateString(row.name, `${path}.name`, issues, { nonBlank: true });
+    validateEnum(row.type, ['property', 'vehicle', 'other'], `${path}.type`, issues);
+    validateCurrency(row.currency, `${path}.currency`, issues, version);
+    validateNullableString(row.note, `${path}.note`, issues, backupLimits.maxNoteLength);
+    validateArchiveFields(row, path, issues);
+    // assets_archived_valid: archived exactly when an archive timestamp is present.
+    if (typeof row.isArchived === 'boolean' && row.isArchived !== (row.archivedAt !== null)) {
+      issue(issues, 'domain_mismatch', `${path}.archivedAt`, validationText().assetArchiveFieldsPaired);
+    }
+    validateAuditFields(row, path, issues);
+  });
+}
+
+function validateAssetValuationRows(rows: unknown[], issues: ValidationIssues): void {
+  rows.forEach((value, index) => {
+    const path = `data.assetValuations[${index}]`;
+    const row = requireRecord(value, path, issues);
+    if (!row) return;
+    validateId(row.id, `${path}.id`, issues);
+    validateId(row.assetId, `${path}.assetId`, issues);
+    validateSafeInteger(row.valueMinor, `${path}.valueMinor`, issues, { nonNegative: true });
+    validateCalendarDate(row.valuationDate, `${path}.valuationDate`, issues);
+    validateNullableString(row.note, `${path}.note`, issues, backupLimits.maxNoteLength);
+    validateAuditFields(row, path, issues);
+  });
+}
+
+function validateLoanAccountRows(rows: unknown[], issues: ValidationIssues): void {
+  rows.forEach((value, index) => {
+    const path = `data.loanAccounts[${index}]`;
+    const row = requireRecord(value, path, issues);
+    if (!row) return;
+    validateId(row.accountId, `${path}.accountId`, issues);
+    validateNullableString(row.assetId, `${path}.assetId`, issues, backupLimits.maxIdLength);
+    if (row.monthlyPaymentMinor !== null) {
+      validateSafeInteger(row.monthlyPaymentMinor, `${path}.monthlyPaymentMinor`, issues, { positive: true });
+    }
+    if (row.paymentDay !== null) {
+      validateSafeInteger(row.paymentDay, `${path}.paymentDay`, issues, { positive: true });
+      if (typeof row.paymentDay === 'number' && row.paymentDay > 31) {
+        issue(issues, 'invalid_value', `${path}.paymentDay`, validationText().dayOutOfRange(`${path}.paymentDay`));
+      }
+    }
+    validateNullableString(row.paymentCategoryId, `${path}.paymentCategoryId`, issues, backupLimits.maxIdLength);
+    validateAuditFields(row, path, issues);
+  });
+}
+
+function validateLoanBalanceAdjustmentRows(rows: unknown[], issues: ValidationIssues): void {
+  rows.forEach((value, index) => {
+    const path = `data.loanBalanceAdjustments[${index}]`;
+    const row = requireRecord(value, path, issues);
+    if (!row) return;
+    validateId(row.id, `${path}.id`, issues);
+    validateId(row.accountId, `${path}.accountId`, issues);
+    validateCalendarDate(row.adjustmentDate, `${path}.adjustmentDate`, issues);
+    validateSafeInteger(row.amountMinor, `${path}.amountMinor`, issues, { nonZero: true });
+    validateSafeInteger(row.statementBalanceMinor, `${path}.statementBalanceMinor`, issues, { nonNegative: true });
+    validateNullableString(row.note, `${path}.note`, issues, backupLimits.maxNoteLength);
+    validateAuditFields(row, path, issues);
+  });
+}
+
+/**
+ * The loan-payment fields of a v8 transaction, restating the
+ * transactions_loan_payment_valid CHECK from migration 0017. The cross-table half
+ * (a loan account in the payment's currency) is checked with the relationships.
+ */
+function validateTransactionLoanFields(row: Record<string, unknown>, path: string, issues: ValidationIssues): void {
+  validateNullableString(row.loanAccountId, `${path}.loanAccountId`, issues, backupLimits.maxIdLength);
+  if (row.loanPrincipalMinor !== null) {
+    validateSafeInteger(row.loanPrincipalMinor, `${path}.loanPrincipalMinor`, issues, { nonNegative: true });
+  }
+  if (row.loanAccountId === null && row.loanPrincipalMinor === null) return;
+  if (row.loanAccountId === null || row.loanPrincipalMinor === null) {
+    issue(issues, 'domain_mismatch', path, validationText().loanPaymentFieldsPaired);
+    return;
+  }
+  if (row.type !== 'expense') {
+    issue(issues, 'domain_mismatch', `${path}.loanAccountId`, validationText().loanPaymentMustBeExpense);
+  }
+  if (typeof row.loanPrincipalMinor === 'number' && typeof row.amount === 'number' && row.loanPrincipalMinor > row.amount) {
+    issue(issues, 'domain_mismatch', `${path}.loanPrincipalMinor`, validationText().loanPrincipalExceedsAmount);
+  }
+  if (row.loanAccountId === row.accountId) {
+    issue(issues, 'domain_mismatch', `${path}.loanAccountId`, validationText().loanPaymentFromLoanItself);
+  }
 }
 
 const EXCHANGE_RATE_SOURCES = ['frankfurter', 'manual', 'transfer_effective', 'frankfurter_prefill'];
@@ -593,6 +696,7 @@ function validateTransactionRows(
     validateAuditFields(row, path, issues);
     validateTransactionShape(row, path, issues, version >= 3, version >= 6);
     if (version >= 4) validateTransactionCurrencyV4(row, path, issues, version, baseCurrency);
+    if (version >= 8) validateTransactionLoanFields(row, path, issues);
   });
 }
 
@@ -802,7 +906,16 @@ function validateSummaryAndRange(file: BackupFile, issues: ValidationIssues): vo
         investmentValuations: file.data.investmentValuations.length,
       }
     : expectedWithCards;
-  for (const [key, count] of Object.entries(expectedWithInvestments)) {
+  const expectedWithAssets = supportsAssetsAndLoans(file)
+    ? {
+        ...expectedWithInvestments,
+        assets: file.data.assets.length,
+        assetValuations: file.data.assetValuations.length,
+        loanAccounts: file.data.loanAccounts.length,
+        loanBalanceAdjustments: file.data.loanBalanceAdjustments.length,
+      }
+    : expectedWithInvestments;
+  for (const [key, count] of Object.entries(expectedWithAssets)) {
     if ((file.summary as Record<string, number>)[key] !== count) {
       issue(issues, 'domain_mismatch', `summary.${key}`, validationText().summaryCountMismatch(key));
     }
@@ -880,6 +993,10 @@ export class BackupValidator {
     return this.validateVersion(raw, 7) as BackupFileV7;
   }
 
+  validateV8(raw: Record<string, unknown>): BackupFileV8 {
+    return this.validateVersion(raw, 8) as BackupFileV8;
+  }
+
   private validateVersion(raw: Record<string, unknown>, version: BackupFormatVersion): BackupFile {
     const issues: ValidationIssues = [];
     if (raw.formatVersion !== version) {
@@ -898,6 +1015,7 @@ export class BackupValidator {
       const keys = ['accounts', 'categories', 'transactions', 'transactionSplits', 'budgets', 'recurringRules', 'recurringOccurrences'];
       if (version >= 2) keys.push('creditCardStatements');
       if (version >= 5) keys.push('investmentAccounts', 'investmentValuations');
+      if (version >= 8) keys.push('assets', 'assetValuations', 'loanAccounts', 'loanBalanceAdjustments');
       for (const key of keys) {
         validateSafeInteger(summary[key], `summary.${key}`, issues, { nonNegative: true });
       }
@@ -965,6 +1083,16 @@ export class BackupValidator {
         const investmentValuations = requireArray(data, 'investmentValuations', 'data.investmentValuations', backupLimits.collections.investmentValuations, issues);
         validateInvestmentAccountRows(investmentAccounts, issues);
         validateInvestmentValuationRows(investmentValuations, issues, version);
+      }
+      if (version >= 8) {
+        const assets = requireArray(data, 'assets', 'data.assets', backupLimits.collections.assets, issues);
+        const assetValuations = requireArray(data, 'assetValuations', 'data.assetValuations', backupLimits.collections.assetValuations, issues);
+        const loanAccounts = requireArray(data, 'loanAccounts', 'data.loanAccounts', backupLimits.collections.loanAccounts, issues);
+        const adjustments = requireArray(data, 'loanBalanceAdjustments', 'data.loanBalanceAdjustments', backupLimits.collections.loanBalanceAdjustments, issues);
+        validateAssetRows(assets, issues, version);
+        validateAssetValuationRows(assetValuations, issues);
+        validateLoanAccountRows(loanAccounts, issues);
+        validateLoanBalanceAdjustmentRows(adjustments, issues);
       }
     }
     if (issues.length) throw new BackupValidationError(issues);
@@ -1076,6 +1204,10 @@ export class BackupValidator {
         }
         if (original.accountId !== transaction.accountId) {
           issue(issues, 'domain_mismatch', 'data.transactions', validationText().refundAccountMismatch(transaction.id));
+        }
+        // A cuota is not a purchase: transactions_loan_payment_refund_guard.
+        if ('loanAccountId' in original && original.loanAccountId !== null) {
+          issue(issues, 'domain_mismatch', 'data.transactions', validationText().refundOfLoanPayment(transaction.id));
         }
         if (transaction.transactionDate < original.transactionDate) {
           issue(issues, 'domain_mismatch', 'data.transactions', validationText().refundBeforeOriginal(transaction.id));
@@ -1236,8 +1368,91 @@ export class BackupValidator {
       }
     }
 
+    if (supportsAssetsAndLoans(file)) this.validateAssetsAndLoans(file, issues);
+
     validateSummaryAndRange(file, issues);
     if (issues.length) throw new BackupValidationError(issues);
+  }
+
+  /**
+   * Format-v8 relationships, mirroring the foreign keys and triggers of migration
+   * 0017 so a file is refused before it can reach the database.
+   *
+   * Like investments, every `loan` account must have exactly one metadata row:
+   * the Loans flow creates both in one transaction, so a loan without metadata
+   * cannot arise from normal use and would have no cuota defaults or asset link.
+   */
+  private validateAssetsAndLoans(file: BackupFileV8, issues: ValidationIssues): void {
+    const { accounts, assets, assetValuations, loanAccounts, loanBalanceAdjustments, categories, transactions } = file.data;
+    validateUniqueIds(assets, 'assets', issues);
+    validateUniqueIds(assetValuations, 'assetValuations', issues);
+    validateUniqueIds(loanBalanceAdjustments, 'loanBalanceAdjustments', issues);
+    const accountsById = new Map(accounts.map((account) => [account.id, account]));
+    const assetIds = new Set(assets.map((asset) => asset.id));
+    const categoriesById = new Map(categories.map((category) => [category.id, category]));
+
+    const valuationKeys = new Set<string>();
+    for (const valuation of assetValuations) {
+      if (!assetIds.has(valuation.assetId)) {
+        issue(issues, 'missing_reference', 'data.assetValuations', validationText().assetValuationMissingAsset(valuation.id));
+      }
+      const key = `${valuation.assetId}:${valuation.valuationDate}`;
+      if (valuationKeys.has(key)) {
+        issue(issues, 'duplicate_constraint', 'data.assetValuations', validationText().duplicateAssetValuation);
+      }
+      valuationKeys.add(key);
+    }
+
+    const loanMetadataIds = new Set<string>();
+    for (const loan of loanAccounts) {
+      if (loanMetadataIds.has(loan.accountId)) {
+        issue(issues, 'duplicate_constraint', 'data.loanAccounts', validationText().duplicateLoanMetadata);
+      }
+      loanMetadataIds.add(loan.accountId);
+      const account = accountsById.get(loan.accountId);
+      if (!account) {
+        issue(issues, 'missing_reference', 'data.loanAccounts', validationText().loanMetadataMissingAccount(loan.accountId));
+      } else if (account.type !== 'loan') {
+        issue(issues, 'domain_mismatch', 'data.loanAccounts', validationText().loanMetadataMustReferenceLoan(loan.accountId));
+      }
+      if (loan.assetId !== null && !assetIds.has(loan.assetId)) {
+        issue(issues, 'missing_reference', 'data.loanAccounts', validationText().loanMetadataMissingAsset(loan.accountId));
+      }
+      if (loan.paymentCategoryId !== null) {
+        const category = categoriesById.get(loan.paymentCategoryId);
+        if (!category) {
+          issue(issues, 'missing_reference', 'data.loanAccounts', validationText().loanMetadataMissingCategory(loan.accountId));
+        } else if (category.type !== 'expense') {
+          issue(issues, 'domain_mismatch', 'data.loanAccounts', validationText().loanMetadataCategoryMustBeExpense(loan.accountId));
+        }
+      }
+    }
+    for (const account of accounts) {
+      if (account.type === 'loan' && !loanMetadataIds.has(account.id)) {
+        issue(issues, 'missing_reference', 'data.loanAccounts', validationText().loanAccountWithoutMetadata(account.id));
+      }
+    }
+
+    for (const adjustment of loanBalanceAdjustments) {
+      const account = accountsById.get(adjustment.accountId);
+      if (!account) {
+        issue(issues, 'missing_reference', 'data.loanBalanceAdjustments', validationText().adjustmentMissingAccount(adjustment.id));
+      } else if (account.type !== 'loan') {
+        issue(issues, 'domain_mismatch', 'data.loanBalanceAdjustments', validationText().adjustmentMustReferenceLoan(adjustment.id));
+      }
+    }
+
+    for (const transaction of transactions) {
+      if (transaction.loanAccountId === null) continue;
+      const loan = accountsById.get(transaction.loanAccountId);
+      if (!loan) {
+        issue(issues, 'missing_reference', 'data.transactions', validationText().loanPaymentMissingLoan(transaction.id));
+      } else if (loan.type !== 'loan') {
+        issue(issues, 'domain_mismatch', 'data.transactions', validationText().loanPaymentMustReferenceLoan(transaction.id));
+      } else if (loan.currency !== transaction.currency) {
+        issue(issues, 'domain_mismatch', 'data.transactions', validationText().loanPaymentCurrencyMismatch(transaction.id));
+      }
+    }
   }
 
   checksumMismatch(): BackupValidationError {

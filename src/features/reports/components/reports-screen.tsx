@@ -314,6 +314,11 @@ function PeriodHeadline({ summary, comparison }: { summary: PeriodSummary; compa
         <SummaryMetric label={t.reports.income} tone="income" value={formatBase(summary.income)} />
         <SummaryMetric label={t.reports.netExpenses} tone="expense" value={formatBase(summary.expenses)} />
       </View>
+      {summary.loanPrincipal > 0 ? (
+        <Text style={[styles.headlineHint, { color: theme.secondaryText }]}>
+          {t.reports.includesLoanPrincipal(formatBase(summary.loanPrincipal))}
+        </Text>
+      ) : null}
     </View>
   );
 }
