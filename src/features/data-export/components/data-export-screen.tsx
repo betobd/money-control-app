@@ -31,6 +31,7 @@ import type { DataExportKind } from '@/features/data-export/data-export.types';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { getMessages, getIntlLocale } from '@/i18n/messages';
 import { useMessages } from '@/i18n/use-messages';
+import { usePremium } from '@/features/premium/use-premium';
 import { useDataExport } from '../use-data-export';
 import { DialogHost, useDialog } from '@/components/dialog';
 import { ScreenHeader } from '@/components/screen-header';
@@ -48,6 +49,7 @@ export function DataExportScreen() {
   const insets = useSafeAreaInsets();
   const theme = useAppTheme();
   const t = useMessages();
+  const { isActive: isPremium } = usePremium();
   const [filterModalVisible, setFilterModalVisible] = useState(false);
   const [filterModalKey, setFilterModalKey] = useState(0);
   const {
@@ -92,11 +94,20 @@ export function DataExportScreen() {
     (category) => category.id === transactionOptions.filters.categoryId,
   );
 
+  /**
+   * Every export goes through here, so the Premium check lives here too: a free
+   * install is taken to the offer instead of a refusal it could not have seen
+   * coming. The service still refuses on its own (ADR 0011).
+   */
   function confirmExport(
     title: string,
     action: () => Promise<void>,
     detail = '',
   ): void {
+    if (!isPremium) {
+      router.push('/premium' as Href);
+      return;
+    }
     dialog.confirm({
       title,
       message: t.dataExport.confirmMessage(detail),
@@ -143,6 +154,19 @@ export function DataExportScreen() {
             <Text style={[styles.body, { color: theme.secondaryText }]}>{t.dataExport.warningBody}</Text>
           </View>
         </View>
+
+        {isPremium ? null : (
+          <Card style={styles.distinction}>
+            <Text style={[styles.cardTitle, { color: theme.primaryText }]}>{t.premium.locked.csvExport}</Text>
+            <Text style={[styles.body, { color: theme.secondaryText }]}>{t.premium.features.csvExport.description}</Text>
+            <Button
+              accessibilityLabel={t.premium.seePremium}
+              label={t.premium.seePremium}
+              onPress={() => router.push('/premium' as Href)}
+              variant="tonal"
+            />
+          </Card>
+        )}
 
         <Card style={styles.distinction}>
           <Text style={[styles.cardTitle, { color: theme.primaryText }]}>{t.dataExport.notBackupTitle}</Text>

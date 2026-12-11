@@ -5,11 +5,17 @@ import {
   resolveReportPeriod,
 } from './report-period';
 import type { CurrencyCode } from '@/features/currency/currency';
+import {
+  defaultPremiumCheck,
+  requirePremium,
+  type PremiumCheck,
+} from '@/features/premium/premium-guard';
 import { getMessages } from '@/i18n/messages';
 import type { ValuationRates } from '@/features/exchange-rates/valuation-rates';
 import { calculateBasisPoints, roundedIntegerDivision, safeInteger } from './report-math';
 import { cumulativePace, foldCategoryExpenses, savingsRateBasisPoints, weekdaySpending } from './report-insights';
 import type { ReportRepository } from './report.repository';
+import { isFreeReportPreset } from './report.types';
 import type {
   CashFlowBucket,
   ComparisonDirection,
@@ -147,12 +153,15 @@ export class ReportService {
   constructor(
     private readonly repository: ReportRepository,
     private readonly resolveValuationRates: () => Promise<ValuationRates>,
+    /** Whether Premium is active. Injected like the other process-global reads. */
+    private readonly isPremium: PremiumCheck = defaultPremiumCheck,
   ) {}
 
   async load(
     selection: ReportPeriodSelection,
     today?: string,
   ): Promise<ReportData> {
+    if (!isFreeReportPreset(selection.preset)) requirePremium('reportHistory', this.isPremium);
     const period = resolveReportPeriod(selection, today);
     const previousPeriod = previousEquivalentPeriod(period);
     const rates = await this.resolveValuationRates();

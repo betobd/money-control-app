@@ -58,6 +58,12 @@ export const more: typeof en = {
       accessibilityLabel: 'Administrar movimientos recurrentes',
       accessibilityHint: 'Revisa los pendientes y administra las reglas recurrentes',
     },
+    premium: {
+      label: 'Premium',
+      description: 'Inversiones, activos, préstamos, exportar a CSV y más',
+      accessibilityLabel: 'Abrir Premium',
+      accessibilityHint: 'Revisa qué desbloquea Premium y el estado de tu plan',
+    },
     language: {
       label: 'Idioma',
       accessibilityLabel: 'Cambiar idioma',

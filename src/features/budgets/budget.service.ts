@@ -1,6 +1,13 @@
 import { budgetColorKeys } from '@/constants/theme';
 import type { CategoryRepository } from '@/features/categories/category.repository';
 import type { Category } from '@/features/categories/category.types';
+import {
+  defaultPremiumCheck,
+  requirePremiumBeyondLimit,
+  withinFreeAllowance,
+  type PremiumCheck,
+} from '@/features/premium/premium-guard';
+import { freeLimits } from '@/features/premium/premium.types';
 import { notifyFinancialDataChanged } from '@/features/transactions/financial-data-events';
 import { getMessages } from '@/i18n/messages';
 import type { FinancialDataChange } from '@/features/transactions/financial-data-events';
@@ -56,6 +63,8 @@ type BudgetServiceOptions = {
   createId?: () => string;
   now?: () => string;
   notifyChanged?: (change: FinancialDataChange) => void;
+  /** Whether Premium is active. Injected like the other process-global reads. */
+  isPremium?: PremiumCheck;
 };
 
 function createFallbackId(): string {
@@ -227,6 +236,7 @@ export class BudgetService {
   private readonly createId: () => string;
   private readonly now: () => string;
   private readonly notifyChanged: (change: FinancialDataChange) => void;
+  private readonly isPremium: PremiumCheck;
 
   constructor(
     private readonly repository: BudgetRepository,
@@ -238,6 +248,7 @@ export class BudgetService {
     this.createId = options.createId ?? createFallbackId;
     this.now = options.now ?? (() => new Date().toISOString());
     this.notifyChanged = options.notifyChanged ?? notifyFinancialDataChanged;
+    this.isPremium = options.isPremium ?? defaultPremiumCheck;
   }
 
   async listMonth(month: string): Promise<BudgetMonthView> {
@@ -357,6 +368,7 @@ export class BudgetService {
     const timestamp = this.now();
     let ruleId: string | null = null;
     if (options.recurring) {
+      await this.requireRoomForRule(normalized.month);
       const existing = await this.rules.findActiveByCategory(normalized.categoryId);
       if (existing) throw new BudgetValidationError({ categoryId: getMessages().budgets.errorRecurringExists });
       const rule = this.buildRule(normalized, normalized.month, timestamp);
@@ -397,6 +409,7 @@ export class BudgetService {
       });
     } else {
       // Turning a one-off into a recurring budget from this month onward.
+      await this.requireRoomForRule(current.month);
       const rule = this.buildRule(normalized, current.month, timestamp);
       await this.rules.create(rule);
       await this.repository.update(id, { ...normalized, updatedAt: timestamp, ruleId: rule.id });
@@ -417,8 +430,28 @@ export class BudgetService {
     this.notifyChanged({ kind: 'budget', operation: 'remove', budgetId: id });
   }
 
+  /**
+   * Refuse a new recurring budget once the free allowance for `month` is used up.
+   * Counted per month because a rule only runs from its start month onward.
+   */
+  private async requireRoomForRule(month: string): Promise<void> {
+    requirePremiumBeyondLimit(
+      'recurringBudgets',
+      freeLimits.activeBudgetRules,
+      (await this.rules.listActiveForMonth(month)).length,
+      this.isPremium,
+    );
+  }
+
+  /**
+   * Create this month's budget for each recurring rule.
+   *
+   * On a free install only the oldest rules within the allowance materialize.
+   * Months already materialized keep their budgets: lapsing stops the plan going
+   * forward, it never removes what is already there (ADR 0011).
+   */
   private async materialize(month: string, rules: BudgetRule[]): Promise<void> {
-    for (const rule of rules) {
+    for (const rule of withinFreeAllowance(rules, freeLimits.activeBudgetRules, this.isPremium)) {
       const timestamp = this.now();
       await this.repository.materialize({
         id: this.createId(),

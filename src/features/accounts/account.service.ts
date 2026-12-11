@@ -8,6 +8,13 @@ import type {
 import { accountTypes } from './account.types';
 import { notifyFinancialDataChanged } from '@/features/transactions/financial-data-events';
 import { isSupportedCurrency, type CurrencyCode } from '@/features/currency/currency';
+import {
+  defaultPremiumCheck,
+  requirePremiumBeyondLimit,
+  type PremiumCheck,
+} from '@/features/premium/premium-guard';
+import { freeLimits } from '@/features/premium/premium.types';
+import { getBaseCurrency } from '@/features/settings/base-currency';
 import type { ValuationRates } from '@/features/exchange-rates/valuation-rates';
 import { getMessages } from '@/i18n/messages';
 
@@ -122,6 +129,13 @@ export function validateAccountInput(input: AccountInput): AccountValidationErro
 type AccountServiceOptions = {
   createId: () => string;
   now?: () => string;
+  /**
+   * The device's base currency and whether Premium is active. Injected rather
+   * than read from their module caches at the call site: both caches are
+   * process-global, so a test could not set them deterministically.
+   */
+  baseCurrency?: () => CurrencyCode;
+  isPremium?: PremiumCheck;
 };
 
 function createFallbackId(): string {
@@ -133,6 +147,8 @@ function createFallbackId(): string {
 export class AccountService {
   private readonly createId: () => string;
   private readonly now: () => string;
+  private readonly baseCurrency: () => CurrencyCode;
+  private readonly isPremium: PremiumCheck;
 
   constructor(
     private readonly repository: AccountRepository,
@@ -140,6 +156,29 @@ export class AccountService {
   ) {
     this.createId = options?.createId ?? createFallbackId;
     this.now = options?.now ?? (() => new Date().toISOString());
+    this.baseCurrency = options?.baseCurrency ?? getBaseCurrency;
+    this.isPremium = options?.isPremium ?? defaultPremiumCheck;
+  }
+
+  /**
+   * Refuse an account in a further currency once the free allowance is used up.
+   *
+   * A currency already in use never counts as new, so a lapsed install keeps
+   * adding accounts in the currencies it already holds — only a further one is
+   * blocked. Archived accounts are ignored: they are not part of the working set
+   * the user sees (ADR 0011).
+   */
+  private async requireRoomForCurrency(currency: CurrencyCode, exceptAccountId?: string): Promise<void> {
+    if (this.isPremium()) return;
+    const base = this.baseCurrency();
+    if (currency === base) return;
+    const inUse = new Set(
+      (await this.repository.list(false))
+        .filter((account) => account.id !== exceptAccountId && account.currency !== base)
+        .map((account) => account.currency),
+    );
+    if (inUse.has(currency)) return;
+    requirePremiumBeyondLimit('extraCurrencies', freeLimits.extraCurrencies, inUse.size, this.isPremium);
   }
 
   async list(includeArchived: boolean): Promise<AccountWithBalance[]> {
@@ -166,6 +205,7 @@ export class AccountService {
 
   async create(input: AccountInput): Promise<Account> {
     const normalized = await this.validate(input);
+    await this.requireRoomForCurrency(normalized.currency);
     const timestamp = this.now();
     const account: Account = {
       id: this.createId(),
@@ -186,6 +226,7 @@ export class AccountService {
     const normalized = await this.validate(input, id, current.isArchived);
 
     if (normalized.currency !== current.currency) {
+      await this.requireRoomForCurrency(normalized.currency, id);
       const eligibility = await this.repository.getDeletionEligibility(id);
       const hasFinancialHistory =
         eligibility.hasFinancialReferences || current.openingBalance !== 0;

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { toUserMessage } from '@/errors/user-error';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,6 +19,7 @@ import { AccountsErrorState, EmptyAccountsState, LoadingAccountCard } from '@/fe
 import { LoanOverviewCard } from '@/features/accounts/components/loan-overview-card';
 import { NetWorthSummary } from '@/features/accounts/components/net-worth-summary';
 import { useAccounts } from '@/features/accounts/use-accounts';
+import { usePremium } from '@/features/premium/use-premium';
 import { summarizeNetWorth } from '@/features/assets/assets';
 import { AssetCard } from '@/features/assets/components/asset-card';
 import { useAssetsOverview } from '@/features/assets/use-assets';
@@ -127,6 +128,7 @@ export default function AccountsScreen() {
     router.push({ pathname: '/accounts/[id]', params: { id: account.id } });
   }
 
+  const { isActive: isPremium } = usePremium();
   const addActions: SheetAction[] = [
     {
       icon: { ios: 'building.columns.fill', android: 'account_balance', web: 'account_balance' },
@@ -138,19 +140,19 @@ export default function AccountsScreen() {
       icon: { ios: 'house.fill', android: 'home', web: 'home' },
       label: t.accounts.overview.addAsset,
       description: t.accounts.overview.addAssetDescription,
-      onPress: () => router.push('/asset-form'),
+      onPress: () => router.push((isPremium ? '/asset-form' : '/premium') as Href),
     },
     {
       icon: { ios: 'percent', android: 'request_quote', web: 'request_quote' },
       label: t.accounts.overview.addLoan,
       description: t.accounts.overview.addLoanDescription,
-      onPress: () => router.push('/loan-form'),
+      onPress: () => router.push((isPremium ? '/loan-form' : '/premium') as Href),
     },
     {
       icon: { ios: 'chart.line.uptrend.xyaxis', android: 'trending_up', web: 'trending_up' },
       label: t.accounts.overview.addInvestment,
       description: t.accounts.overview.addInvestmentDescription,
-      onPress: () => router.push('/investment-form'),
+      onPress: () => router.push((isPremium ? '/investment-form' : '/premium') as Href),
     },
   ];
 

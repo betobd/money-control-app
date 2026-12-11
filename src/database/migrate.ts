@@ -2,6 +2,7 @@ import migrationsBundle from './migrations/migrations';
 import { checkDatabaseHealth } from './health';
 import { sqlite } from './client';
 import { categoryService } from '@/features/categories/categories';
+import { premiumService } from '@/features/premium/premium';
 import { settingsService } from '@/features/settings/settings';
 
 type MigrationJournalEntry = {
@@ -84,6 +85,9 @@ async function initialize(): Promise<void> {
   // "is this amount already in the base currency?" decision reads the base during
   // render, and the root route guard reads whether onboarding is complete.
   await settingsService.load();
+  // Same reason, one layer up: a screen that renders before the entitlement is
+  // known would flash a paywall over a feature the user has paid for.
+  await premiumService.load();
 
   const health = await checkDatabaseHealth(sqlite);
   if (!health.foreignKeysEnabled || health.integrity !== 'ok') {

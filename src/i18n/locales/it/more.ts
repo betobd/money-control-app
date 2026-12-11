@@ -58,6 +58,12 @@ export const more: typeof en = {
       accessibilityLabel: 'Gestisci movimenti ricorrenti',
       accessibilityHint: 'Consulta i movimenti da registrare e gestisci le regole ricorrenti',
     },
+    premium: {
+      label: 'Premium',
+      description: 'Investimenti, beni, prestiti, esportazione CSV e altro',
+      accessibilityLabel: 'Apri Premium',
+      accessibilityHint: 'Vedi cosa sblocca Premium e lo stato del tuo piano',
+    },
     language: {
       label: 'Lingua',
       accessibilityLabel: 'Cambia lingua',

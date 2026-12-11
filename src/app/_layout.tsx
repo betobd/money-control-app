@@ -163,6 +163,7 @@ export default function RootLayout() {
                 <Stack.Screen name="reports" />
                 <Stack.Screen name="currency-rates" />
                 <Stack.Screen name="language" />
+                <Stack.Screen name="premium" />
                 <Stack.Screen name="budget-form" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="monthly-ceiling-form" options={{ presentation: 'fullScreenModal' }} />
                 <Stack.Screen name="recurring" options={{ presentation: 'fullScreenModal' }} />

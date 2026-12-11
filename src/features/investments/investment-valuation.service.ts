@@ -1,6 +1,11 @@
 import type { AccountRepository } from '@/features/accounts/account.repository';
 import { bogotaToday } from '@/features/transactions/transaction-date';
 import { notifyFinancialDataChanged } from '@/features/transactions/financial-data-events';
+import {
+  defaultPremiumCheck,
+  requirePremium,
+  type PremiumCheck,
+} from '@/features/premium/premium-guard';
 import { getMessages } from '@/i18n/messages';
 import type { InvestmentRepository } from './investment.repository';
 import { isCalendarDate } from './investment.service';
@@ -27,6 +32,7 @@ type ValuationServiceOptions = {
   createId: () => string;
   now?: () => string;
   today?: () => string;
+  isPremium?: PremiumCheck;
 };
 
 function trimOrNull(value: string | null): string | null {
@@ -38,6 +44,7 @@ export class InvestmentValuationService {
   private readonly createId: () => string;
   private readonly now: () => string;
   private readonly today: () => string;
+  private readonly isPremium: PremiumCheck;
 
   constructor(
     private readonly accountRepository: AccountRepository,
@@ -47,6 +54,7 @@ export class InvestmentValuationService {
     this.createId = options.createId;
     this.now = options.now ?? (() => new Date().toISOString());
     this.today = options.today ?? (() => bogotaToday());
+    this.isPremium = options.isPremium ?? defaultPremiumCheck;
   }
 
   async list(accountId: string): Promise<InvestmentValuation[]> {
@@ -60,6 +68,9 @@ export class InvestmentValuationService {
    * contributions/withdrawals net-worth neutral. See docs/investments.md.
    */
   async record(accountId: string, input: InvestmentValuationInput): Promise<InvestmentValuation> {
+    // A lapsed install keeps seeing its investments and their last valuation;
+    // recording a new one is what stops (ADR 0011).
+    requirePremium('investments', this.isPremium);
     const account = (await this.accountRepository.list(true)).find((candidate) => candidate.id === accountId);
     if (!account || account.type !== 'investment') {
       throw new InvestmentValuationError('investment_not_found', getMessages().investments.notFound);

@@ -81,3 +81,6 @@ Keep button labels short: German and French run 30–40% longer than English.
 | App Lock | Bloqueo de la app | Bloqueio do app | Verrouillage de l'app | App-Sperre | Blocco app |
 | PIN | PIN | PIN | code PIN | PIN | PIN |
 | Notifications | Notificaciones | Notificações | Notifications | Mitteilungen | Notifiche |
+| Premium | Premium | Premium | Premium | Premium | Premium |
+| Free plan | Plan gratis | Plano gratuito | Formule gratuite | Kostenlose Version | Piano gratis |
+| Lifetime | De por vida | Vitalício | À vie | Lebenslang | A vita |

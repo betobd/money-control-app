@@ -23,6 +23,7 @@ type MenuItem = {
 
 // Text is looked up at render: this table is module scope, so it holds only keys.
 const menuItems: MenuItem[] = [
+  { key: 'premium', icon: { ios: 'star.fill', android: 'star', web: 'star' }, href: '/premium' as Href },
   { key: 'security', icon: { ios: 'lock.shield.fill', android: 'shield_lock', web: 'lock' }, href: '/security' as Href },
   { key: 'notifications', icon: { ios: 'bell.badge.fill', android: 'notifications', web: 'notifications' }, href: '/notifications-settings' as Href },
   { key: 'backup', icon: { ios: 'externaldrive.fill', android: 'backup', web: 'backup' }, href: '/backup' as Href },

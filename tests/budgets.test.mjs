@@ -107,6 +107,7 @@ function setup() {
     createId: () => `budget-${++id}`,
     now: () => NOW,
     notifyChanged: () => { changed += 1; },
+    isPremium: () => true,
   });
   return { repository, rules, monthly, service, changed: () => changed };
 }

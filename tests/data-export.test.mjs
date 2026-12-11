@@ -241,7 +241,7 @@ function setup() {
   };
   const service = new DataExportService(
     repository, accounts, budgets, recurring, reports, transactionFilters, investments,
-    new CsvSerializer(), files, { today: () => TODAY, resolveValuationRates: async () => noRates() },
+    new CsvSerializer(), files, { today: () => TODAY, resolveValuationRates: async () => noRates(), isPremium: () => true },
   );
   return { accounts, files, investments, repository, service };
 }
