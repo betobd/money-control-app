@@ -21,7 +21,7 @@ import { MonthlyBudgetValidationError } from '@/features/budgets/budget.service'
 import { budgetService } from '@/features/budgets/budgets';
 import type { MonthlyBudgetValidationErrors } from '@/features/budgets/monthly-budget.types';
 import { getBaseCurrency } from '@/features/settings/settings';
-import { parseMoney } from '@/features/currency/currency';
+import { moneyEntryFromMinor, parseMoney } from '@/features/currency/currency';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { intlLocaleFor } from '@/i18n/languages';
 import { getMessages } from '@/i18n/messages';
@@ -56,7 +56,7 @@ export function MonthlyCeilingForm({ month }: { month: string }) {
       (ceiling) => {
         if (cancelled) return;
         if (ceiling?.isActive) {
-          setDigits(String(ceiling.limitAmount));
+          setDigits(moneyEntryFromMinor(ceiling.limitAmount, currency));
           setExisted(true);
         }
         setLoading(false);
@@ -68,7 +68,7 @@ export function MonthlyCeilingForm({ month }: { month: string }) {
       },
     );
     return () => { cancelled = true; };
-  }, [month]);
+  }, [currency, month]);
 
   async function save() {
     const parsed = parseMoney(digits, currency);

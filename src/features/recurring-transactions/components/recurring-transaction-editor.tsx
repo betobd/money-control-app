@@ -20,7 +20,7 @@ import { borderRadii, borderWidths, spacing, typography } from '@/constants/them
 import { useAccounts } from '@/features/accounts/use-accounts';
 import { AccountPicker } from '@/features/add-transaction/components/account-picker';
 import { AmountInput, sanitizeAmountEntry } from '@/features/add-transaction/components/amount-input';
-import { parseMoney, type CurrencyCode } from '@/features/currency/currency';
+import { moneyEntryFromMinor, parseMoney, type CurrencyCode } from '@/features/currency/currency';
 import { CategoryGrid, type CategorySelection } from '@/features/add-transaction/components/category-grid';
 import { CategoryPicker } from '@/features/add-transaction/components/category-picker';
 import { FormFieldButton } from '@/features/add-transaction/components/form-field-button';
@@ -44,7 +44,10 @@ import { FixedFooter } from '@/components/fixed-footer';
 type OccurrenceEditInput = RecurringTransactionShape & { scheduledDate: string };
 type EditorInitial = {
   type: TransactionFormType;
+  /** Minor units, in `currency`. */
   amount: number;
+  /** The currency the stored amount is denominated in. */
+  currency: CurrencyCode;
   accountId: string;
   destinationAccountId: string | null;
   categoryId: string | null;
@@ -112,7 +115,11 @@ export function RecurringTransactionEditor(props: RuleProps | OccurrenceProps) {
   const expenseTree = useCategoryTree('expense', false).tree;
   const incomeTree = useCategoryTree('income', false).tree;
   const [type, setType] = useState(props.initial.type);
-  const [digits, setDigits] = useState(String(props.initial.amount || ''));
+  // Seeded from the stored minor units, formatted for the rule's own currency:
+  // 1300 USD must open as `13.00`, not `1300`.
+  const [digits, setDigits] = useState(
+    props.initial.amount ? moneyEntryFromMinor(props.initial.amount, props.initial.currency) : '',
+  );
   const [accountId, setAccountId] = useState(props.initial.accountId);
   const [destinationAccountId, setDestinationAccountId] = useState(props.initial.destinationAccountId ?? '');
   const [selection, setSelection] = useState<CategorySelection | null>(

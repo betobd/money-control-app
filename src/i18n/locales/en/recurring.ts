@@ -51,6 +51,11 @@ export const recurring = {
   endMessage: 'No future occurrences will be generated. Existing history and pending items are preserved.',
   unableToUpdateRule: 'Unable to update rule',
   unableToEndRule: 'Unable to end rule',
+  deleteRule: 'Delete',
+  deleteTitle: 'Delete this ended rule?',
+  deleteMessage: 'The rule and its occurrence history are removed. Transactions already recorded are kept.',
+  unableToDeleteRule: 'Unable to delete rule',
+  endBeforeDeleting: 'End the rule before deleting it.',
   account: 'Account',
   category: 'Category',
 

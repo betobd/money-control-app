@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,6 +17,9 @@ import { DialogHost, useDialog } from '@/components/dialog';
 import { spacing, typography } from '@/constants/theme';
 import { toUserMessage } from '@/errors/user-error';
 import { formatMoneyWithSymbol } from '@/features/currency/currency';
+import { withinFreeAllowance } from '@/features/premium/premium-guard';
+import { freeLimits } from '@/features/premium/premium.types';
+import { usePremium } from '@/features/premium/use-premium';
 import { categoryPathLabel } from '@/features/transactions/transaction-presentation';
 import { formatTransactionDate } from '@/features/transactions/transaction-date';
 import { TransactionValidationError } from '@/features/transactions/transaction.service';
@@ -45,6 +48,14 @@ export function RecurringTransactionsScreen() {
   const busy = busyId !== null;
   const activeRules = rules.filter((rule) => rule.isActive && !rule.endedAt);
   const pausedRules = rules.filter((rule) => !rule.isActive && !rule.endedAt);
+  const { isActive: isPremium } = usePremium();
+  // Which active rules still generate on a free install. The same calculation the
+  // generator runs, so the list shows exactly what happens (ADR 0011).
+  const generating = new Set(
+    withinFreeAllowance(activeRules, freeLimits.activeRecurringRules, () => isPremium).map((rule) => rule.id),
+  );
+  const atFreeLimit = !isPremium && activeRules.length >= freeLimits.activeRecurringRules;
+  const openCreate = () => router.push((atFreeLimit ? '/premium' : '/recurring-form') as Href);
   const endedRules = rules.filter((rule) => Boolean(rule.endedAt));
 
   async function confirm(occurrence: RecurringOccurrenceListItem) {
@@ -116,10 +127,28 @@ export function RecurringTransactionsScreen() {
     });
   }
 
+  function deleteRule(rule: RecurringRuleListItem) {
+    if (busy) return;
+    dialog.confirm({
+      title: t.recurring.deleteTitle,
+      message: t.recurring.deleteMessage,
+      confirmLabel: t.recurring.deleteRule,
+      tone: 'destructive',
+      onConfirm: () => {
+        if (busy) return;
+        setBusyId(rule.id);
+        void recurringTransactionService.deleteRule(rule.id)
+          .then(load)
+          .catch((cause) => dialog.notice({ title: t.recurring.unableToDeleteRule, message: toUserMessage(cause, t.recurring.tryAgain) }))
+          .finally(() => setBusyId(null));
+      },
+    });
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.appBackground, paddingTop: insets.top }]}>
       <ScreenHeader
-        action={{ kind: 'add', accessibilityLabel: t.recurring.createRecurring, onPress: () => router.push('/recurring-form') }}
+        action={{ kind: 'add', accessibilityLabel: t.recurring.createRecurring, onPress: openCreate }}
         leading="close"
         leadingAccessibilityLabel={t.recurring.closeRecurring}
         title={t.recurring.title}
@@ -181,7 +210,7 @@ export function RecurringTransactionsScreen() {
                 {activeRules.length === 0 ? (
                   rules.length === 0 ? (
                     <EmptyState
-                      action={{ label: t.recurring.createRule, onPress: () => router.push('/recurring-form'), accessibilityLabel: t.recurring.createFirstRule }}
+                      action={{ label: t.recurring.createRule, onPress: openCreate, accessibilityLabel: t.recurring.createFirstRule }}
                       body={t.recurring.emptyBody}
                       icon={{ ios: 'arrow.triangle.2.circlepath', android: 'autorenew', web: 'autorenew' }}
                       title={t.recurring.emptyTitle}
@@ -192,6 +221,7 @@ export function RecurringTransactionsScreen() {
                 ) : activeRules.map((rule) => (
                   <RuleCard
                     key={rule.id}
+                    beyondFreePlan={!generating.has(rule.id)}
                     busy={busy}
                     onEdit={() => router.push({ pathname: '/recurring-form', params: { id: rule.id } })}
                     onEnd={() => endRule(rule)}
@@ -221,7 +251,9 @@ export function RecurringTransactionsScreen() {
                     <SectionHeading count={endedRules.length} title={t.recurring.endedRules} />
                     {endedRules.map((rule) => (
                       <RuleCard
+                        busy={busy}
                         key={rule.id}
+                        onDelete={() => deleteRule(rule)}
                         onEdit={() => undefined}
                         onEnd={() => undefined}
                         onToggle={() => undefined}
@@ -346,15 +378,21 @@ function OccurrenceCard({
 function RuleCard({
   rule,
   busy = false,
+  beyondFreePlan = false,
   onEdit,
   onToggle,
   onEnd,
+  onDelete,
 }: {
   rule: RecurringRuleListItem;
   busy?: boolean;
+  /** Active, but past the free allowance, so the generator skips it. */
+  beyondFreePlan?: boolean;
   onEdit: () => void;
   onToggle: () => void;
   onEnd: () => void;
+  /** Only an ended rule can be deleted, so only those cards pass this. */
+  onDelete?: () => void;
 }) {
   const theme = useAppTheme();
   const t = useMessages();
@@ -377,11 +415,20 @@ function RuleCard({
           <Text accessibilityLabel={t.recurring.ruleStatusAccessibility(status)} style={[styles.status, { color: ended ? theme.mutedText : rule.isActive ? theme.income : theme.warning }]}>{status}</Text>
         </View>
       </View>
+      {beyondFreePlan ? (
+        <Text style={[styles.meta, { color: theme.warning }]}>
+          {t.premium.limits.pausedByLimit} · {t.premium.limits.recurringTransactions(freeLimits.activeRecurringRules)}
+        </Text>
+      ) : null}
       {!ended ? (
         <View style={styles.actions}>
           <Button disabled={busy} label={t.recurring.editFuture} onPress={onEdit} size="sm" />
           <Button disabled={busy} label={rule.isActive ? t.recurring.pause : t.recurring.resume} onPress={onToggle} size="sm" />
           <Button disabled={busy} label={t.recurring.end} onPress={onEnd} size="sm" variant="destructive" />
+        </View>
+      ) : onDelete ? (
+        <View style={styles.actions}>
+          <Button disabled={busy} label={t.recurring.deleteRule} onPress={onDelete} size="sm" variant="destructive" />
         </View>
       ) : null}
     </Card>

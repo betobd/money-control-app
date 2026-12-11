@@ -11,6 +11,8 @@ import type {
 export interface RecurringTransactionRepository {
   createRule(rule: RecurringRuleRecord): Promise<void>;
   updateRule(id: string, rule: RecurringRuleRecord): Promise<void>;
+  /** Removes an ended rule and the occurrence history that belongs to it. */
+  deleteRule(id: string): Promise<void>;
   findRule(id: string): Promise<RecurringRuleListItem | null>;
   listRules(): Promise<RecurringRuleListItem[]>;
   listDueRules(throughDate: string): Promise<RecurringRuleRecord[]>;

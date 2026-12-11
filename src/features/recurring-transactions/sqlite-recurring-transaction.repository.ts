@@ -82,27 +82,36 @@ export class SQLiteRecurringTransactionRepository implements RecurringTransactio
     await database.insert(recurringTransactions).values(rule);
   }
 
+  /**
+   * Writes the whole validated record, like `createRule`, instead of listing the
+   * columns to update.
+   *
+   * The hand-written list left `currency` out: moving a rule to an account in
+   * another currency reinterpreted its amount (13 entered against a USD account
+   * is stored as 1300 minor units) while the row kept the old currency, so the
+   * rule read back as $1.300 COP and could never be posted — `confirmOccurrence`
+   * saw a base-currency occurrence and captured no rate, which the transaction
+   * service then demanded.
+   */
   async updateRule(id: string, rule: RecurringRuleRecord): Promise<void> {
     await database
       .update(recurringTransactions)
-      .set({
-        type: rule.type,
-        amount: rule.amount,
-        accountId: rule.accountId,
-        destinationAccountId: rule.destinationAccountId,
-        categoryId: rule.categoryId,
-        subcategoryId: rule.subcategoryId,
-        note: rule.note,
-        frequency: rule.frequency,
-        interval: rule.interval,
-        startDate: rule.startDate,
-        nextOccurrenceDate: rule.nextOccurrenceDate,
-        endDate: rule.endDate,
-        isActive: rule.isActive,
-        endedAt: rule.endedAt,
-        updatedAt: rule.updatedAt,
-      })
+      .set(rule)
       .where(eq(recurringTransactions.id, id));
+  }
+
+  /**
+   * Deletes the rule and its occurrences in one transaction.
+   *
+   * The occurrences go first: their foreign key to the rule is `restrict`, and
+   * the transactions a posted occurrence produced are independent rows that stay
+   * exactly where they are — what is removed is the schedule, not the money.
+   */
+  async deleteRule(id: string): Promise<void> {
+    await database.transaction(async (tx) => {
+      await tx.delete(recurringOccurrences).where(eq(recurringOccurrences.recurringTransactionId, id));
+      await tx.delete(recurringTransactions).where(eq(recurringTransactions.id, id));
+    });
   }
 
   async findRule(id: string): Promise<RecurringRuleListItem | null> {

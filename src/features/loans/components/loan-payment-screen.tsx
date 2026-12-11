@@ -14,7 +14,7 @@ import { useAccounts } from '@/features/accounts/use-accounts';
 import { CategoryPicker } from '@/features/add-transaction/components/category-picker';
 import { FormFieldButton } from '@/features/add-transaction/components/form-field-button';
 import { useCategoryTree } from '@/features/categories/use-categories';
-import { currencyName, formatMoneyWithSymbol, parseMoney } from '@/features/currency/currency';
+import { currencyName, formatMoneyWithSymbol, moneyEntryFromMinor, parseMoney } from '@/features/currency/currency';
 import { loadValuationRates } from '@/features/exchange-rates/exchange-rates';
 import { useBaseCurrency } from '@/features/settings/use-base-currency';
 import { bogotaToday } from '@/features/transactions/transaction-date';
@@ -23,7 +23,7 @@ import { useMessages } from '@/i18n/use-messages';
 import { isLoanPaymentValidationError, loanService } from '../loans';
 import type { LoanPaymentValidationErrors } from '../loan.types';
 import { useLoan } from '../use-loan';
-import { LoanField as Field, LoanMoneyInput, LoanTextInput, entryFromMinor, selectionFromCategoryId, selectionLabel } from './loan-fields';
+import { LoanField as Field, LoanMoneyInput, LoanTextInput, selectionFromCategoryId, selectionLabel } from './loan-fields';
 
 type Mode = 'cuota' | 'extra';
 
@@ -76,7 +76,7 @@ export function LoanPaymentScreen({ accountId, mode: initialMode }: { accountId:
   const sources = accounts.filter((account) => !account.isArchived && account.type !== 'loan' && account.currency === currency);
   const effectiveSourceId = sources.some((source) => source.id === sourceId) ? sourceId : sources[0]?.id ?? '';
   const amountEntry = amount ?? (mode === 'cuota' && loan.metadata.monthlyPaymentMinor !== null
-    ? entryFromMinor(loan.metadata.monthlyPaymentMinor, currency)
+    ? moneyEntryFromMinor(loan.metadata.monthlyPaymentMinor, currency)
     : '');
   const effectiveCategoryId = categoryId ?? loan.metadata.paymentCategoryId;
   const selection = selectionFromCategoryId(tree, effectiveCategoryId);

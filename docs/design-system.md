@@ -93,6 +93,11 @@ All money fields keep the raw entry in state and display it through
 `formatMoneyEntry`; sanitize with `sanitizeMoneyEntry`. See
 `src/features/currency/money-entry.ts` for why the two must never be mixed.
 
+A form that edits a stored amount seeds its state with `moneyEntryFromMinor`,
+never with the minor units themselves: `String(1300)` shows USD 13.00 as `1300`
+and saves it back as USD 1,300.00. Only a currency whose `minorUnitFactor` is 1
+(COP, JPY) hides the mistake, so it has to be caught by reading the code.
+
 ## Exceptions
 
 - `src/app/_layout.tsx` — the root error screen renders even when fonts failed to

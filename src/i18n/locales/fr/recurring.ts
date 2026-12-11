@@ -52,6 +52,11 @@ export const recurring: typeof en = {
   endMessage: 'Aucune nouvelle occurrence ne sera générée. L’historique et les éléments à traiter sont conservés.',
   unableToUpdateRule: 'Impossible de modifier la règle',
   unableToEndRule: 'Impossible de terminer la règle',
+  deleteRule: 'Supprimer',
+  deleteTitle: 'Supprimer cette règle terminée ?',
+  deleteMessage: 'La règle et son historique d’occurrences sont supprimés. Les opérations déjà enregistrées sont conservées.',
+  unableToDeleteRule: 'Impossible de supprimer la règle',
+  endBeforeDeleting: 'Terminez la règle avant de la supprimer.',
   account: 'Compte',
   category: 'Catégorie',
 

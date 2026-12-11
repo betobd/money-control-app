@@ -52,6 +52,11 @@ export const recurring: typeof en = {
   endMessage: 'No se generarán más ocurrencias. El historial y los pendientes se conservan.',
   unableToUpdateRule: 'No se pudo actualizar la regla',
   unableToEndRule: 'No se pudo finalizar la regla',
+  deleteRule: 'Eliminar',
+  deleteTitle: '¿Eliminar esta regla finalizada?',
+  deleteMessage: 'Se eliminan la regla y su historial de ocurrencias. Los movimientos ya registrados se conservan.',
+  unableToDeleteRule: 'No se pudo eliminar la regla',
+  endBeforeDeleting: 'Finaliza la regla antes de eliminarla.',
   account: 'Cuenta',
   category: 'Categoría',
 

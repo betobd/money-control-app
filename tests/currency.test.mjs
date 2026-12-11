@@ -8,7 +8,7 @@ import {
   supportedCurrencyCodes,
 } from '../src/features/currency/currency-registry.ts';
 import { parseMoney } from '../src/features/currency/money-parser.ts';
-import { formatMoneyEntry, sanitizeMoneyEntry } from '../src/features/currency/money-entry.ts';
+import { formatMoneyEntry, moneyEntryFromMinor, sanitizeMoneyEntry } from '../src/features/currency/money-entry.ts';
 import {
   accessibleMoney,
   formatMoney,
@@ -260,4 +260,26 @@ test('accepts a leading minus only where negatives are allowed', () => {
   assert.equal(sanitizeMoneyEntry('-500', 'COP', { allowNegative: true }), '-500');
   assert.equal(sanitizeMoneyEntry('-500', 'COP'), '500');
   assert.equal(sanitizeMoneyEntry('5-0-0', 'COP', { allowNegative: true }), '500');
+});
+
+test('a stored amount reopens as the entry the user typed', () => {
+  // Seeding an edit field with the raw minor units multiplied the amount by the
+  // currency factor on every save: USD 13.00 reopened as 1300 and saved as 1300.00.
+  assert.equal(moneyEntryFromMinor(1300, 'USD'), '13.00');
+  assert.equal(moneyEntryFromMinor(1300, 'COP'), '1300');
+  assert.equal(moneyEntryFromMinor(1300, 'BHD'), '1.300');
+  assert.equal(moneyEntryFromMinor(5, 'USD'), '0.05');
+  assert.equal(moneyEntryFromMinor(0, 'USD'), '0.00');
+  // The sign lives on the transaction type or a negative-balance toggle.
+  assert.equal(moneyEntryFromMinor(-1300, 'USD'), '13.00');
+});
+
+test('reopening and saving an amount unchanged is lossless', () => {
+  for (const code of ['USD', 'COP', 'BHD', 'JPY', 'EUR']) {
+    for (const minor of [0, 1, 99, 1300, 1234567890]) {
+      const entry = moneyEntryFromMinor(minor, code);
+      assert.deepEqual(parseMoney(entry, code), { ok: true, minor }, `${code} ${minor}`);
+      assert.equal(sanitizeMoneyEntry(entry, code), entry, `${code} ${minor} survives sanitizing`);
+    }
+  }
 });

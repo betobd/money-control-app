@@ -20,6 +20,7 @@ import { Overline } from '@/components/overline';
 import { borderRadii, borderWidths, budgetColorKeys, fonts, spacing, typography, type BudgetColorKey } from '@/constants/theme';
 import { AmountInput } from '@/features/add-transaction/components/amount-input';
 import { budgetMonthTitle } from '@/features/budgets/budget-month';
+import { moneyEntryFromMinor, parseMoney } from '@/features/currency/currency';
 import { BudgetValidationError } from '@/features/budgets/budget.service';
 import type { BudgetValidationErrors } from '@/features/budgets/budget.types';
 import { budgetService } from '@/features/budgets/budgets';
@@ -27,6 +28,7 @@ import { BudgetCategorySelector, type BudgetCategoryOption } from '@/features/bu
 import { BudgetColorPicker } from '@/features/budgets/components/budget-color-picker';
 import { categoryService } from '@/features/categories/categories';
 import { getCategoryIcon } from '@/features/categories/category-icons';
+import { useBaseCurrency } from '@/features/settings/use-base-currency';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { intlLocaleFor } from '@/i18n/languages';
 import { getMessages } from '@/i18n/messages';
@@ -42,6 +44,8 @@ export function BudgetForm({ budgetId, initialMonth }: { budgetId?: string; init
   const theme = useAppTheme();
   const t = useMessages();
   const locale = intlLocaleFor(useLanguage());
+  // A budget limit is always denominated in the base currency.
+  const currency = useBaseCurrency();
   const [categoryId, setCategoryId] = useState('');
   const [month, setMonth] = useState(initialMonth);
   const [digits, setDigits] = useState('');
@@ -90,7 +94,7 @@ export function BudgetForm({ budgetId, initialMonth }: { budgetId?: string; init
           }
           setCategoryId(budget.categoryId);
           setMonth(budget.month);
-          setDigits(String(budget.limitAmount));
+          setDigits(moneyEntryFromMinor(budget.limitAmount, currency));
           if (budget.color) setColor(budget.color);
           setRecurring(budget.isRecurring);
           setWasRecurring(budget.isRecurring);
@@ -100,7 +104,7 @@ export function BudgetForm({ budgetId, initialMonth }: { budgetId?: string; init
       })
       .catch((cause) => setGeneralError(toUserMessage(cause, getMessages().budgets.loadError)))
       .finally(() => setLoading(false));
-  }, [budgetId]);
+  }, [budgetId, currency]);
 
   function clear(field: keyof BudgetValidationErrors) {
     setErrors((current) => ({ ...current, [field]: undefined }));
@@ -111,7 +115,13 @@ export function BudgetForm({ budgetId, initialMonth }: { budgetId?: string; init
     setErrors({});
     setGeneralError(undefined);
     try {
-      const input = { categoryId, month, limitAmount: digits ? Number(digits) : 0, color };
+      const parsed = parseMoney(digits || '0', currency);
+      if (!parsed.ok) {
+        setErrors({ limitAmount: t.budgets.errorLimitRange });
+        setSaving(false);
+        return;
+      }
+      const input = { categoryId, month, limitAmount: parsed.minor, color };
       if (budgetId) await budgetService.update(budgetId, input, { recurring });
       else await budgetService.create(input, { recurring });
       router.back();
@@ -193,6 +203,7 @@ export function BudgetForm({ budgetId, initialMonth }: { budgetId?: string; init
 
         <AmountInput
           autoFocus={false}
+          currency={currency}
           digits={digits}
           error={errors.limitAmount}
           label={t.budgets.budgetLimit}

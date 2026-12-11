@@ -28,6 +28,7 @@ import {
   currencyName,
   formatMoneyEntry,
   getCurrency,
+  moneyEntryFromMinor,
   parseMoney,
   sanitizeMoneyEntry,
   type CurrencyCode,
@@ -41,15 +42,6 @@ import { FixedFooter } from '@/components/fixed-footer';
 /** Sanitizes raw input for the given currency: digits, optional dot (for USD), optional sign. */
 function sanitizeMoneyInput(value: string, currency: CurrencyCode, allowNegative: boolean): string {
   return sanitizeMoneyEntry(value, currency, { allowNegative });
-}
-
-/** Formats a stored minor-unit magnitude for editing (no grouping). */
-function editStringFromMinor(minorMagnitude: number, currency: CurrencyCode): string {
-  const definition = getCurrency(currency);
-  if (definition.fractionDigits === 0) return String(minorMagnitude);
-  const whole = Math.trunc(minorMagnitude / definition.minorUnitFactor);
-  const fraction = minorMagnitude % definition.minorUnitFactor;
-  return `${whole}.${String(fraction).padStart(definition.fractionDigits, '0')}`;
 }
 
 export function AccountForm({ accountId }: { accountId?: string }) {
@@ -87,8 +79,8 @@ export function AccountForm({ accountId }: { accountId?: string }) {
         setCurrency(account.currency);
         setCurrencyEditable(canChangeCurrency);
         const openingMagnitude = account.type === 'credit_card' ? Math.abs(account.openingBalance) : account.openingBalance;
-        setOpeningBalance(editStringFromMinor(openingMagnitude, account.currency));
-        setCreditLimit(account.creditLimit === null ? '' : editStringFromMinor(account.creditLimit, account.currency));
+        setOpeningBalance(moneyEntryFromMinor(openingMagnitude, account.currency));
+        setCreditLimit(account.creditLimit === null ? '' : moneyEntryFromMinor(account.creditLimit, account.currency));
         setStatementClosingDay(account.statementClosingDay === null ? '' : String(account.statementClosingDay));
         setPaymentDueDay(account.paymentDueDay === null ? '' : String(account.paymentDueDay));
         setOpeningBalanceEditable(canEdit);

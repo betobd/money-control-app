@@ -73,6 +73,10 @@ class RecurringRepo {
     const index = this.rules.findIndex((candidate) => candidate.id === id);
     this.rules[index] = { ...rule };
   }
+  async deleteRule(id) {
+    this.rules = this.rules.filter((rule) => rule.id !== id);
+    this.occurrences = this.occurrences.filter((occurrence) => occurrence.recurringTransactionId !== id);
+  }
   decorateRule(rule) {
     return rule ? {
       ...rule,
@@ -190,6 +194,7 @@ function setup(today = '2026-07-16') {
     () => today,
     undefined,
     testBaseCurrency,
+    () => true,
   );
   return { accounts, categories, changes, recurring, service, transactionRepo };
 }
@@ -282,6 +287,23 @@ test('creates USD income and expense rules without an upfront exchange rate', as
   const expense = await service.createRule(expenseRule({ accountId: 'usd' }));
   assert.equal(expense.type, 'expense');
   assert.deepEqual(recurring.rules.map((rule) => rule.currency), ['USD', 'USD']);
+});
+
+test('moving a rule to an account in another currency restates its currency', async () => {
+  const { service, recurring } = setup();
+  // The editor parses the typed amount with the account's precision, so 13 against
+  // a USD account is 1300 minor units. The stored currency has to move with the
+  // account or the rule reads back as $1.300 COP and can never be posted: the
+  // occurrence looks like base currency, captures no rate, and the transaction it
+  // becomes requires one. Migration 0018 guards the same invariant in SQL.
+  const rule = await service.createRule(expenseRule({ accountId: 'checking', amount: 13 }));
+  assert.equal(recurring.rules[0].currency, 'COP');
+  const moved = await service.updateRule(rule.id, expenseRule({ accountId: 'usd', amount: 1300 }));
+  assert.equal(moved.currency, 'USD');
+  assert.deepEqual(
+    { amount: recurring.rules[0].amount, currency: recurring.rules[0].currency },
+    { amount: 1300, currency: 'USD' },
+  );
 });
 
 test('rejects archived references and category type mismatches in rules', async () => {
@@ -488,6 +510,34 @@ test('editing future behavior preserves generated history and ending is terminal
   await assert.rejects(
     () => context.service.resumeRule(rule.id),
     (error) => error instanceof RecurringActionError && error.code === 'rule_ended',
+  );
+});
+
+test('an ended rule can be deleted, and the transactions it posted stay', async () => {
+  const context = setup('2026-01-31');
+  const rule = await context.service.createRule(expenseRule());
+  await context.service.generateDueOccurrences();
+  const posted = await context.service.confirmOccurrence(context.recurring.occurrences[0].id);
+
+  // While it still generates, deleting would drop pending occurrences the user is
+  // being asked to confirm, so ending comes first.
+  await assert.rejects(
+    () => context.service.deleteRule(rule.id),
+    (error) => error instanceof RecurringActionError && error.code === 'rule_not_ended',
+  );
+
+  await context.service.endRule(rule.id);
+  await context.service.deleteRule(rule.id);
+  assert.deepEqual(context.recurring.rules, []);
+  assert.deepEqual(context.recurring.occurrences, []);
+  // A schedule is not a financial record: the transaction it posted is untouched.
+  // `confirmOccurrence` persists through the recurring repository, which is why the
+  // posted records live there rather than in the transaction repository fake.
+  assert.equal(context.recurring.transactions.length, 1);
+  assert.equal(context.recurring.transactions[0].id, posted.id);
+  await assert.rejects(
+    () => context.service.deleteRule(rule.id),
+    (error) => error instanceof RecurringActionError && error.code === 'rule_not_found',
   );
 });
 

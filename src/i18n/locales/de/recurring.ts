@@ -52,6 +52,11 @@ export const recurring: typeof en = {
   endMessage: 'Es werden keine weiteren Termine erzeugt. Verlauf und fällige Einträge bleiben erhalten.',
   unableToUpdateRule: 'Regel konnte nicht aktualisiert werden',
   unableToEndRule: 'Regel konnte nicht beendet werden',
+  deleteRule: 'Löschen',
+  deleteTitle: 'Diese beendete Regel löschen?',
+  deleteMessage: 'Die Regel und ihr Verlauf werden gelöscht. Bereits erfasste Buchungen bleiben erhalten.',
+  unableToDeleteRule: 'Regel konnte nicht gelöscht werden',
+  endBeforeDeleting: 'Beende die Regel, bevor du sie löschst.',
   account: 'Konto',
   category: 'Kategorie',
 

@@ -52,6 +52,11 @@ export const recurring: typeof en = {
   endMessage: 'Nenhuma nova ocorrência será gerada. O histórico e as pendências são mantidos.',
   unableToUpdateRule: 'Não foi possível atualizar a regra',
   unableToEndRule: 'Não foi possível encerrar a regra',
+  deleteRule: 'Excluir',
+  deleteTitle: 'Excluir esta regra encerrada?',
+  deleteMessage: 'A regra e seu histórico de ocorrências são removidos. Os lançamentos já registrados são mantidos.',
+  unableToDeleteRule: 'Não foi possível excluir a regra',
+  endBeforeDeleting: 'Encerre a regra antes de excluí-la.',
   account: 'Conta',
   category: 'Categoria',
 

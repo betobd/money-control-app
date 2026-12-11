@@ -212,8 +212,17 @@ The schema indexes transaction date, `(type, transaction_date)`, source and dest
 - Permanent account deletion is limited to unused accounts with zero opening and derived balances and no references in transactions, transaction splits, recurring templates, or other financial history. Referenced accounts are retained, and existing `ON DELETE RESTRICT` foreign keys are not weakened.
 - Persisted transactions transition from posted to voided; they are not deleted.
 - The implemented lifecycle has no `voided → posted` transition. Corrections to a voided record require a future new transaction workflow rather than unvoiding.
+- A recurring rule and its occurrences are denominated in their account's currency: the
+  stored `currency` is a snapshot of it, and the typed amount is parsed with that
+  currency's precision. Migration `0018` repairs rows where the two had drifted and
+  adds triggers that refuse a write where they disagree, so moving a rule to an
+  account in another currency restates the rule instead of reinterpreting its amount.
 - Recurring occurrences transition from pending to exactly one terminal state: posted or skipped. Posted and skipped occurrences cannot return to pending.
 - Pausing a recurring rule is reversible and does not backfill the paused interval when resumed. Ending is terminal and preserves all existing occurrences.
+- An ended rule can be deleted, which also removes its occurrences. The transactions
+  those occurrences posted are independent rows and are kept: a schedule is not a
+  financial record, and voiding remains the only way to undo money. An active or
+  paused rule cannot be deleted, because that would silently drop pending occurrences.
 - Due-occurrence generation runs when the Recurring screen loads, catches up through the current Bogotá date, and creates at most 100 occurrences per rule per load. A later load continues from the saved cursor when a larger backlog remains.
 - Opening balance becomes immutable after the first posted account transaction.
 - Corrections after activity use a future adjustment transaction.

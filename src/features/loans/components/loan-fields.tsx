@@ -8,16 +8,6 @@ import type { CategoryTree } from '@/features/categories/category.types';
 import type { CategorySelection } from '@/features/add-transaction/components/category-grid';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
-/** A stored minor-unit magnitude as an editable entry (no grouping). */
-export function entryFromMinor(minor: number, currency: CurrencyCode): string {
-  const definition = getCurrency(currency);
-  const magnitude = Math.abs(minor);
-  if (definition.fractionDigits === 0) return String(magnitude);
-  const whole = Math.trunc(magnitude / definition.minorUnitFactor);
-  const fraction = magnitude % definition.minorUnitFactor;
-  return `${whole}.${String(fraction).padStart(definition.fractionDigits, '0')}`;
-}
-
 /** Resolves a stored category id (a category or a subcategory) against the tree. */
 export function selectionFromCategoryId(tree: readonly CategoryTree[], id: string | null): CategorySelection | null {
   if (!id) return null;

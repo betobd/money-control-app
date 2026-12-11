@@ -408,6 +408,12 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV8): Pro
     row.id, row.categoryId, row.month, row.limitAmount, row.color ?? null, row.ruleId ?? null, row.createdAt, row.updatedAt,
   ]));
 
+  // A rule is denominated in its account's currency (migration 0018 enforces it).
+  // Backups written before that invariant existed can carry a stale code, and the
+  // guard would abort the whole restore instead of the one bad row, so the
+  // account decides — exactly the repair the migration applies in place.
+  const accountCurrency = new Map(data.accounts.map((account) => [account.id, account.currency]));
+
   await insertRows(database, `
     INSERT INTO recurring_transactions (
       id, type, amount, currency, account_id, destination_account_id,
@@ -415,7 +421,7 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV8): Pro
       next_occurrence_date, end_date, is_active, ended_at, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, data.recurringTransactions.map((row) => [
-    row.id, row.type, row.amount, row.currency, row.accountId,
+    row.id, row.type, row.amount, accountCurrency.get(row.accountId) ?? row.currency, row.accountId,
     row.destinationAccountId, row.categoryId, row.subcategoryId, row.note, row.frequency, row.interval,
     row.startDate, row.nextOccurrenceDate, row.endDate, row.isActive ? 1 : 0,
     row.endedAt, row.createdAt, row.updatedAt,
@@ -429,7 +435,7 @@ async function insertSnapshot(database: SQLiteDatabase, data: BackupDataV8): Pro
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, data.recurringOccurrences.map((row) => [
     row.id, row.recurringTransactionId, row.scheduledDate, row.status, row.type,
-    row.amount, row.currency, row.accountId, row.destinationAccountId,
+    row.amount, accountCurrency.get(row.accountId) ?? row.currency, row.accountId, row.destinationAccountId,
     row.categoryId, row.subcategoryId, row.note, row.transactionId, row.createdAt, row.updatedAt,
   ]));
 

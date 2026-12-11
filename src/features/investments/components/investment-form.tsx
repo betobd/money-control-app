@@ -18,7 +18,7 @@ import { DateField } from '@/components/date-field';
 import { Overline } from '@/components/overline';
 import { borderRadii, borderWidths, fonts, spacing, typography } from '@/constants/theme';
 import { toUserMessage } from '@/errors/user-error';
-import { currencyName, formatMoneyEntry, getCurrency, parseMoney, sanitizeMoneyEntry, type CurrencyCode } from '@/features/currency/currency';
+import { currencyName, formatMoneyEntry, getCurrency, moneyEntryFromMinor, parseMoney, sanitizeMoneyEntry, type CurrencyCode } from '@/features/currency/currency';
 import { CurrencyPicker } from '@/features/currency/components/currency-picker';
 import { getBaseCurrency } from '@/features/settings/settings';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -49,15 +49,6 @@ function defaultLiquidityFor(type: InvestmentType): InvestmentLiquidity {
 /** Sanitizes raw money input for the given currency: digits and optional dot (USD). */
 function sanitizeMoneyInput(value: string, currency: CurrencyCode): string {
   return sanitizeMoneyEntry(value, currency);
-}
-
-/** Formats a stored minor-unit magnitude for editing (no grouping). */
-function editStringFromMinor(minor: number, currency: CurrencyCode): string {
-  const definition = getCurrency(currency);
-  if (definition.fractionDigits === 0) return String(minor);
-  const whole = Math.trunc(minor / definition.minorUnitFactor);
-  const fraction = minor % definition.minorUnitFactor;
-  return `${whole}.${String(fraction).padStart(definition.fractionDigits, '0')}`;
 }
 
 export function InvestmentForm({ accountId }: { accountId?: string }) {
@@ -96,7 +87,7 @@ export function InvestmentForm({ accountId }: { accountId?: string }) {
         setLiquidity(metadata.liquidity);
         setLiquidityTouched(true);
         setProviderName(metadata.providerName ?? '');
-        setOpeningBalance(editStringFromMinor(account.openingBalance, account.currency));
+        setOpeningBalance(moneyEntryFromMinor(account.openingBalance, account.currency));
         setStartDate(metadata.startDate ?? '');
         setMaturityDate(metadata.maturityDate ?? '');
         setNote(metadata.note ?? '');

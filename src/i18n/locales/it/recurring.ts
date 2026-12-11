@@ -52,6 +52,11 @@ export const recurring: typeof en = {
   endMessage: 'Non verranno generate altre occorrenze. La cronologia e gli elementi da registrare restano.',
   unableToUpdateRule: 'Impossibile aggiornare la regola',
   unableToEndRule: 'Impossibile terminare la regola',
+  deleteRule: 'Elimina',
+  deleteTitle: 'Eliminare questa regola terminata?',
+  deleteMessage: 'La regola e la sua cronologia vengono eliminate. I movimenti già registrati restano.',
+  unableToDeleteRule: 'Impossibile eliminare la regola',
+  endBeforeDeleting: 'Termina la regola prima di eliminarla.',
   account: 'Conto',
   category: 'Categoria',
 

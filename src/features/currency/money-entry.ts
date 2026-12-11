@@ -77,3 +77,25 @@ export function formatMoneyEntry(raw: string, code: CurrencyCode): string {
   if (dot < 0) return `${sign}${grouped}`;
   return `${sign}${grouped}${getCurrency(code).decimalSeparator}${body.slice(dot + 1)}`;
 }
+
+/**
+ * Raw entry text for a stored minor-unit amount, so an edit form can be seeded
+ * with what the user would have typed: `1300` USD becomes `13.00`, `1300` COP
+ * stays `1300`.
+ *
+ * The magnitude is used, because every money field in the app carries its sign
+ * elsewhere (the transaction type, an explicit negative-balance toggle). No
+ * grouping is applied: state holds the raw entry and {@link formatMoneyEntry}
+ * decides how it is displayed.
+ *
+ * Seeding a field with the raw minor units instead multiplies the amount by the
+ * currency's factor on the next save, which is what this exists to prevent.
+ */
+export function moneyEntryFromMinor(minor: number, code: CurrencyCode): string {
+  const { fractionDigits, minorUnitFactor } = getCurrency(code);
+  const magnitude = Math.abs(minor);
+  if (fractionDigits === 0) return String(magnitude);
+  const whole = Math.trunc(magnitude / minorUnitFactor);
+  const fraction = magnitude % minorUnitFactor;
+  return `${whole}.${String(fraction).padStart(fractionDigits, '0')}`;
+}

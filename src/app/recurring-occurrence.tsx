@@ -34,6 +34,7 @@ export default function RecurringOccurrenceRoute() {
       initial={{
         type: occurrence.type,
         amount: occurrence.amount,
+        currency: occurrence.currency,
         accountId: occurrence.accountId,
         destinationAccountId: occurrence.destinationAccountId,
         categoryId: occurrence.categoryId,

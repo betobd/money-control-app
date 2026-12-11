@@ -7,6 +7,7 @@ import { useAppTheme } from '@/hooks/use-app-theme';
 import { RecurringTransactionEditor } from '@/features/recurring-transactions/components/recurring-transaction-editor';
 import { recurringTransactionService } from '@/features/recurring-transactions/recurring-transactions';
 import type { RecurringRuleListItem } from '@/features/recurring-transactions/recurring-transaction.types';
+import { useBaseCurrency } from '@/features/settings/use-base-currency';
 import { bogotaToday } from '@/features/transactions/transaction-date';
 import { getMessages } from '@/i18n/messages';
 import { useMessages } from '@/i18n/use-messages';
@@ -15,6 +16,7 @@ export default function RecurringFormRoute() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const theme = useAppTheme();
   const t = useMessages();
+  const baseCurrency = useBaseCurrency();
   const [rule, setRule] = useState<RecurringRuleListItem | null | undefined>(id ? undefined : null);
   const [error, setError] = useState<string>();
 
@@ -35,6 +37,7 @@ export default function RecurringFormRoute() {
     ? {
         type: rule.type,
         amount: rule.amount,
+        currency: rule.currency,
         accountId: rule.accountId,
         destinationAccountId: rule.destinationAccountId,
         categoryId: rule.categoryId,
@@ -48,6 +51,7 @@ export default function RecurringFormRoute() {
     : {
         type: 'expense' as const,
         amount: 0,
+        currency: baseCurrency,
         accountId: '',
         destinationAccountId: null,
         categoryId: null,

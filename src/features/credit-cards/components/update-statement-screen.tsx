@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DateField } from '@/components/date-field';
 import { Overline } from '@/components/overline';
 import { borderRadii, borderWidths, fonts, spacing, typography } from '@/constants/theme';
-import { currencyName, formatMoneyEntry, getCurrency, parseMoney, type CurrencyCode } from '@/features/currency/currency';
+import { currencyName, formatMoneyEntry, getCurrency, moneyEntryFromMinor, parseMoney, type CurrencyCode } from '@/features/currency/currency';
 import { sanitizeAmountEntry } from '@/features/add-transaction/components/amount-input';
 import { bogotaToday } from '@/features/transactions/transaction-date';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -31,12 +31,6 @@ import type {
   CreditCardStatementErrors,
 } from '../credit-card.types';
 import { ScreenHeader } from '@/components/screen-header';
-
-function editStringFromMinor(minor: number, currency: CurrencyCode): string {
-  const definition = getCurrency(currency);
-  if (definition.fractionDigits === 0) return String(minor);
-  return `${Math.trunc(minor / definition.minorUnitFactor)}.${String(minor % definition.minorUnitFactor).padStart(definition.fractionDigits, '0')}`;
-}
 
 export function UpdateStatementScreen({ accountId }: { accountId: string }) {
   const insets = useSafeAreaInsets();
@@ -59,8 +53,8 @@ export function UpdateStatementScreen({ accountId }: { accountId: string }) {
       const currency = details?.account.currency ?? getBaseCurrency();
       setCardCurrency(currency);
       setDates(latest?.closingDate === defaults.closingDate ? latest : defaults);
-      setStatementBalance(latest?.closingDate === defaults.closingDate ? editStringFromMinor(latest.statementBalance, currency) : '');
-      setMinimumPayment(latest?.closingDate === defaults.closingDate ? editStringFromMinor(latest.minimumPayment, currency) : '');
+      setStatementBalance(latest?.closingDate === defaults.closingDate ? moneyEntryFromMinor(latest.statementBalance, currency) : '');
+      setMinimumPayment(latest?.closingDate === defaults.closingDate ? moneyEntryFromMinor(latest.minimumPayment, currency) : '');
     }, (cause: unknown) => {
       setGeneralError(toUserMessage(cause, getMessages().creditCards.errors.prepareStatement));
     });

@@ -15,7 +15,7 @@ import { FormFieldButton } from '@/features/add-transaction/components/form-fiel
 import { assetService, type AssetView } from '@/features/assets/assets';
 import { useCategoryTree } from '@/features/categories/use-categories';
 import { CurrencyPicker } from '@/features/currency/components/currency-picker';
-import { currencyName, formatMoneyWithSymbol, parseMoney, type CurrencyCode } from '@/features/currency/currency';
+import { currencyName, formatMoneyWithSymbol, moneyEntryFromMinor, parseMoney, type CurrencyCode } from '@/features/currency/currency';
 import { loadValuationRates } from '@/features/exchange-rates/exchange-rates';
 import { getBaseCurrency } from '@/features/settings/settings';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -23,7 +23,7 @@ import { getMessages } from '@/i18n/messages';
 import { useMessages } from '@/i18n/use-messages';
 import { isLoanValidationError, loanService } from '../loans';
 import type { LoanField, LoanInput, LoanValidationErrors } from '../loan.types';
-import { LoanField as Field, LoanMoneyInput, LoanTextInput, entryFromMinor, selectionFromCategoryId, selectionLabel } from './loan-fields';
+import { LoanField as Field, LoanMoneyInput, LoanTextInput, selectionFromCategoryId, selectionLabel } from './loan-fields';
 
 type AssetOption = { id: string; name: string };
 
@@ -75,11 +75,11 @@ export function LoanForm({ accountId, assetId }: { accountId?: string; assetId?:
       setCurrency(loan.account.currency);
       setCurrencyLocked(activity.length > 0);
       const openingDebt = Math.max(0, -loan.account.openingBalance);
-      setDebt(entryFromMinor(openingDebt, loan.account.currency));
+      setDebt(moneyEntryFromMinor(openingDebt, loan.account.currency));
       setLockedDebtMinor(openingDebt);
       setCurrentDebtMinor(loan.debtMinor);
       setDebtLocked(!canEditDebt || activity.some((item) => item.kind === 'adjustment'));
-      setMonthlyPayment(loan.metadata.monthlyPaymentMinor === null ? '' : entryFromMinor(loan.metadata.monthlyPaymentMinor, loan.account.currency));
+      setMonthlyPayment(loan.metadata.monthlyPaymentMinor === null ? '' : moneyEntryFromMinor(loan.metadata.monthlyPaymentMinor, loan.account.currency));
       setPaymentDay(loan.metadata.paymentDay === null ? '' : String(loan.metadata.paymentDay));
       setCategoryId(loan.metadata.paymentCategoryId);
       setLinkedAssetId(loan.metadata.assetId);

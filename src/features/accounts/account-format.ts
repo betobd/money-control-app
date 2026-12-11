@@ -1,3 +1,5 @@
+import { formatMoneyWithSymbol } from '@/features/currency/currency';
+import { getBaseCurrency } from '@/features/settings/base-currency';
 import { getMessages } from '@/i18n/messages';
 import type { AccountType } from './account.types';
 
@@ -13,7 +15,16 @@ export const accountTypeLabels: Record<AccountType, string> = {
   get other() { return getMessages().accounts.types.other; },
 };
 
+/**
+ * A consolidated amount (always minor units of the base currency) with its
+ * symbol.
+ *
+ * Kept as a named helper because these call sites — Home, Budgets, Reports —
+ * never deal with a foreign currency: everything they show is already converted.
+ * Formatting itself belongs to the currency module; this was `formatCop` until
+ * the base currency became configurable, and hardcoding the peso's grouping and
+ * zero decimals here showed USD 13.00 as $1.300.
+ */
 export function formatBase(amount: number): string {
-  const absolute = Math.abs(amount).toLocaleString('es-CO', { maximumFractionDigits: 0 });
-  return `${amount < 0 ? '-' : ''}$${absolute}`;
+  return formatMoneyWithSymbol(amount, getBaseCurrency());
 }

@@ -23,7 +23,7 @@ import {
   describeRate,
   formatMoney,
   formatMoneyWithSymbol,
-  getCurrency,
+  moneyEntryFromMinor,
   parseMoney,
   type CurrencyCode,
 } from '@/features/currency/currency';
@@ -366,7 +366,7 @@ function TransactionEditForm({
   const ta = t.addTransaction;
   const type = transaction.type as TransactionFormType;
   const editCurrency: CurrencyCode = transaction.currency;
-  const [amountDigits, setAmountDigits] = useState(editStringFromMinor(transaction.amount, editCurrency));
+  const [amountDigits, setAmountDigits] = useState(moneyEntryFromMinor(transaction.amount, editCurrency));
   const [selectedAccountId, setSelectedAccountId] = useState(transaction.accountId);
   const [destinationAccountId, setDestinationAccountId] = useState(transaction.destinationAccountId ?? undefined);
   const [selection, setSelection] = useState<CategorySelection | null>(
@@ -628,16 +628,6 @@ function CenteredState({ label, loading = false }: { label: string; loading?: bo
       ) : null}
     </View>
   );
-}
-
-/** Formats a stored minor-unit amount for editing (no grouping). */
-function editStringFromMinor(minor: number, currency: CurrencyCode): string {
-  const definition = getCurrency(currency);
-  const magnitude = Math.abs(minor);
-  if (definition.fractionDigits === 0) return String(magnitude);
-  const whole = Math.trunc(magnitude / definition.minorUnitFactor);
-  const fraction = magnitude % definition.minorUnitFactor;
-  return `${whole}.${String(fraction).padStart(definition.fractionDigits, '0')}`;
 }
 
 function formatAuditTimestamp(value: string): string {

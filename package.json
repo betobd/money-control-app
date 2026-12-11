@@ -71,13 +71,14 @@
     "test:refunds": "node --import tsx --test tests/refunds.test.mjs && python tests/refunds_database_test.py && python tests/refunds_migration_database_test.py",
     "test:budgets-schema": "python tests/budgets_schema_database_test.py",
     "test:budgets": "node --import tsx --test tests/budgets.test.mjs && python tests/budgets_schema_database_test.py && python tests/budgets_database_test.py && python tests/monthly_budget_ceiling_migration_database_test.py",
-    "test:recurring": "node --import tsx --test tests/recurring-transactions.test.mjs && python tests/recurring_transactions_database_test.py",
+    "test:recurring": "node --import tsx --test tests/recurring-transactions.test.mjs && python tests/recurring_transactions_database_test.py && python tests/recurring_currency_migration_database_test.py",
     "test:reports": "node --import tsx --test tests/reports.test.mjs tests/report-insights.test.mjs && python tests/reports_database_test.py && python tests/investments_reports_database_test.py",
     "test:notifications": "node --import tsx --test tests/notifications.test.mjs && python tests/notifications_database_test.py",
     "test:credit-cards": "node --import tsx --test tests/credit-cards.test.mjs && python tests/credit_cards_database_test.py",
     "test:loans-assets": "node --import tsx --test tests/loans-assets.test.mjs && python tests/assets_and_loans_migration_database_test.py",
     "test:i18n": "node --import tsx --test tests/i18n.test.mjs",
     "test:onboarding": "node --import tsx --test tests/onboarding.test.mjs && python tests/onboarding_migration_database_test.py",
+    "test:premium": "node --import tsx --test tests/premium.test.mjs",
     "test:data-export": "node --import tsx --test tests/data-export.test.mjs && python tests/data_export_database_test.py"
   },
   "private": true

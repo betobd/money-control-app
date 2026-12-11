@@ -31,6 +31,10 @@ v1–v8 and rejects future versions. **A v1–v7 backup upgrades by adding empty
 collections and null loan fields**: no older app could record an asset or a loan,
 which is the same statement migration `0017` makes about an upgraded database.
 
+A restored recurring rule takes the currency of the account it points at, not the
+code stored in the file. Backups written before migration `0018` can carry a
+stale code, and the guard would abort the whole restore over one bad row.
+
 Restore validation mirrors the migration's CHECKs, foreign keys and triggers:
 
 - row shapes: enums, safe-integer money, real dates, supported currency codes,
