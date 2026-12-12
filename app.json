@@ -36,7 +36,15 @@
       "expo-build-properties",
       "react-native-quick-crypto",
       "expo-image",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F4F7FC",
+          "dark": {
+            "backgroundColor": "#060E1E"
+          }
+        }
+      ],
       "expo-status-bar",
       "expo-web-browser",
       "expo-localization"
