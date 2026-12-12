@@ -6,6 +6,8 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Button } from '@/components/button';
 import { shiftCalendarMonth } from '@/components/calendar';
 import { Card } from '@/components/card';
+import { MonthStepper } from '@/components/month-stepper';
+import { SectionHeader } from '@/components/section-header';
 import { PressableScale } from '@/components/pressable-scale';
 import { Overline } from '@/components/overline';
 import { ScreenContainer } from '@/components/screen-container';
@@ -13,7 +15,6 @@ import { PrimaryScreenHeader } from '@/components/primary-screen-header';
 import { borderRadii, fonts, spacing, typography } from '@/constants/theme';
 import { BudgetProgressCard } from '@/features/home/components/budget-progress-card';
 import { FinancialSummaryCard } from '@/features/home/components/financial-summary-card';
-import { SectionHeader } from '@/features/home/components/section-header';
 import { TransactionListItem } from '@/features/home/components/transaction-list-item';
 import { useHomeDashboard } from '@/features/home/use-home-dashboard';
 import { formatBase } from '@/features/accounts/account-format';
@@ -30,46 +31,6 @@ import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 import { getIntlLocale } from '@/i18n/messages';
 import { useMessages } from '@/i18n/use-messages';
 
-function MonthPill({
-  label,
-  longLabel,
-  onPrevious,
-  onNext,
-}: {
-  label: string;
-  longLabel: string;
-  onPrevious: () => void;
-  onNext: () => void;
-}) {
-  const theme = useAppTheme();
-  const t = useMessages();
-  return (
-    <View
-      accessibilityLabel={t.home.selectedMonth(longLabel)}
-      style={[styles.monthPill, { backgroundColor: theme.elevatedSurface }]}>
-      <Pressable
-        accessibilityHint={t.home.previousMonthHint}
-        accessibilityLabel={t.common.date.previousMonth}
-        accessibilityRole="button"
-        hitSlop={spacing.sm}
-        onPress={onPrevious}
-        style={styles.monthArrow}>
-        <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={16} tintColor={theme.secondaryText} />
-      </Pressable>
-      <Text accessibilityLiveRegion="polite" style={[styles.monthLabel, { color: theme.primaryText }]}>{label}</Text>
-      <Pressable
-        accessibilityHint={t.home.nextMonthHint}
-        accessibilityLabel={t.common.date.nextMonth}
-        accessibilityRole="button"
-        hitSlop={spacing.sm}
-        onPress={onNext}
-        style={styles.monthArrow}>
-        <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={16} tintColor={theme.secondaryText} />
-      </Pressable>
-    </View>
-  );
-}
-
 export default function HomeScreen() {
   const theme = useAppTheme();
   const t = useMessages();
@@ -81,11 +42,14 @@ export default function HomeScreen() {
   const monthLong = new Intl.DateTimeFormat(getIntlLocale(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(monthDate);
   const shiftMonth = (delta: number) => dashboard.setMonth((current) => shiftCalendarMonth(current, delta));
   const monthPill = (
-    <MonthPill
+    <MonthStepper
+      accessibilityLabel={t.home.selectedMonth(monthLong)}
       label={monthShort}
-      longLabel={monthLong}
+      nextHint={t.home.nextMonthHint}
       onNext={() => shiftMonth(1)}
       onPrevious={() => shiftMonth(-1)}
+      previousHint={t.home.previousMonthHint}
+      size="compact"
     />
   );
 
@@ -245,26 +209,6 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   content: {
     gap: spacing.md - spacing.xs,
-  },
-  monthPill: {
-    alignItems: 'center',
-    borderRadius: borderRadii.full,
-    flexDirection: 'row',
-    height: 32,
-    paddingHorizontal: spacing.xs,
-  },
-  monthArrow: {
-    alignItems: 'center',
-    height: 32,
-    justifyContent: 'center',
-    width: 26,
-  },
-  monthLabel: {
-    fontFamily: fonts.mono.bold,
-    fontSize: 12,
-    lineHeight: 16,
-    minWidth: 62,
-    textAlign: 'center',
   },
   hero: {
     gap: spacing.xs + 2,

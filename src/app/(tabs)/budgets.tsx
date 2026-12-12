@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { MonthStepper } from '@/components/month-stepper';
 import { PrimaryScreenHeader } from '@/components/primary-screen-header';
+import { SectionHeader } from '@/components/section-header';
 import { ScreenContainer } from '@/components/screen-container';
-import { borderRadii, spacing, typography } from '@/constants/theme';
+import { spacing, typography } from '@/constants/theme';
 import { budgetMonthTitle, currentBudgetMonth, shiftBudgetMonth } from '@/features/budgets/budget-month';
 import { groupBudgets } from '@/features/budgets/budget.service';
 import { BudgetCard } from '@/features/budgets/components/budget-card';
@@ -36,15 +37,12 @@ export default function BudgetsScreen() {
     <ScreenContainer contentStyle={styles.content} {...pullToRefresh}>
       <PrimaryScreenHeader onAdd={{ accessibilityLabel: t.budgets.createBudget, onPress: () => openForm() }} title={t.common.tabs.budgets} />
 
-      <View accessibilityLabel={t.budgets.selectedMonth(label)} style={[styles.monthSelector, { backgroundColor: theme.elevatedSurface }]}>
-        <Pressable accessibilityLabel={t.common.date.previousMonth} accessibilityRole="button" onPress={() => setMonth((value) => shiftBudgetMonth(value, -1))} style={styles.monthButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={18} tintColor={theme.secondaryText} />
-        </Pressable>
-        <Text style={[styles.month, { color: theme.primaryText }]}>{label}</Text>
-        <Pressable accessibilityLabel={t.common.date.nextMonth} accessibilityRole="button" onPress={() => setMonth((value) => shiftBudgetMonth(value, 1))} style={styles.monthButton}>
-          <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={18} tintColor={theme.secondaryText} />
-        </Pressable>
-      </View>
+      <MonthStepper
+        accessibilityLabel={t.budgets.selectedMonth(label)}
+        label={label}
+        onNext={() => setMonth((value) => shiftBudgetMonth(value, 1))}
+        onPrevious={() => setMonth((value) => shiftBudgetMonth(value, -1))}
+      />
 
       {data.loading ? <><LoadingBudgetCard /><LoadingBudgetCard /></> : null}
       {!data.loading && data.error ? <BudgetErrorState message={data.error} onRetry={() => void data.reload()} /> : null}
@@ -60,10 +58,10 @@ export default function BudgetsScreen() {
       {!data.loading && !data.error && data.budgets.length > 0 ? (
         <>
           <BudgetSummaryCard summary={data.summary} />
-          <View style={styles.sectionHeader}>
-            <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.primaryText }]}>{t.budgets.monthlyBudgets}</Text>
-            <Text style={[styles.sectionMonth, { color: theme.mutedText }]}>{label}</Text>
-          </View>
+          <SectionHeader
+            action={<Text style={[styles.sectionMonth, { color: theme.mutedText }]}>{label}</Text>}
+            title={t.budgets.monthlyBudgets}
+          />
           <View accessibilityLabel={t.budgets.monthlyCategoryBudgets} style={styles.budgets}>
             {groupBudgets(data.budgets).map((group) => (
               <View key={group.budget.id} style={styles.group}>
@@ -86,11 +84,6 @@ export default function BudgetsScreen() {
 
 const styles = StyleSheet.create({
   content: { gap: spacing.md, paddingBottom: spacing.xxl * 2 },
-  monthSelector: { alignItems: 'center', alignSelf: 'center', borderRadius: borderRadii.full, flexDirection: 'row', minHeight: 40 },
-  monthButton: { alignItems: 'center', height: 40, justifyContent: 'center', width: 40 },
-  month: { ...typography.sectionTitle, fontSize: 14, lineHeight: 19, minWidth: 128, textAlign: 'center' },
-  sectionHeader: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  sectionTitle: { ...typography.sectionTitle, fontSize: 15, lineHeight: 20 },
   sectionMonth: { ...typography.caption },
   budgets: { gap: spacing.sm + spacing.xs },
   group: { gap: spacing.xs + 2 },

@@ -390,7 +390,7 @@ export default function AccountsScreen() {
 const styles = StyleSheet.create({
   content: { gap: spacing.md },
   actionError: { ...typography.caption },
-  sectionTitle: { ...typography.sectionTitle, fontSize: 15, lineHeight: 20 },
+  sectionTitle: { ...typography.sectionTitle },
   filter: { alignSelf: 'flex-start', alignItems: 'center', borderRadius: borderRadii.full, justifyContent: 'center', minHeight: 34, paddingHorizontal: spacing.sm + spacing.xs },
   filterText: { ...typography.label },
   accounts: { gap: spacing.sm + spacing.xs },

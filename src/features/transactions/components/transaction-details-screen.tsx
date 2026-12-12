@@ -33,6 +33,7 @@ import { CategoryGrid, type CategorySelection } from '@/features/add-transaction
 import { CategoryPicker } from '@/features/add-transaction/components/category-picker';
 import { FixedSaveBar } from '@/features/add-transaction/components/fixed-save-bar';
 import { FormFieldButton } from '@/features/add-transaction/components/form-field-button';
+import { useFrequentCategories } from '@/features/add-transaction/use-frequent-categories';
 import { TransferAccountFields } from '@/features/add-transaction/components/transfer-account-fields';
 import type { TransactionFormType } from '@/features/add-transaction/transaction-form.types';
 import { buildCategoryTree } from '@/features/categories/category.types';
@@ -384,6 +385,9 @@ function TransactionEditForm({
   const { accounts } = useAccounts();
   const categoryType = transaction.type === 'income' ? 'income' : 'expense';
   const { categories } = useCategories(categoryType, true);
+  // The grid shows six tiles, so it is ordered the same way the add screen orders
+  // it; the edited transaction's own category is kept visible regardless.
+  const frequentCategoryIds = useFrequentCategories(categoryType);
   const activeAccounts = accounts.filter((account) => !account.isArchived);
   // buildCategoryTree drops a subcategory whose parent is missing, so an active
   // subcategory under an archived category is correctly not offered.
@@ -524,6 +528,7 @@ function TransactionEditForm({
               error={errors.categoryId}
               onSelect={selectCategory}
               onViewAll={() => setCategoryPickerVisible(true)}
+              priorityIds={frequentCategoryIds}
               selection={selection}
               subcategoryError={errors.subcategoryId}
               type={transaction.type}

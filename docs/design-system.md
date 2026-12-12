@@ -46,7 +46,10 @@ needs to be told what to do. Once items exist, it is the header `+`, on every sc
 | A secondary command in a header | Clear all | `ScreenHeader` `action={{ kind: 'text' }}` |
 | Choosing between a few views of one screen | Due / Rules / History · Expense / Income | `SegmentedControl` |
 | Several actions on a row, shown on demand | Category actions | `ActionSheet` |
-| Picking one account, inline | Add transaction: paid from / to account | `AccountChipRow` (falls back to `AccountPicker` past four accounts) |
+| Picking one account while recording a movement | Add transaction: paid from / to account | `AccountChipRow` (opens `AccountPicker` past four accounts) |
+| Picking one account anywhere else | Edit a movement, a loan payment, a recurring rule | `FormFieldButton` → `AccountPicker`. These forms can hold an **archived** account the chip row would not list, and losing it from view would read as the account having been cleared. |
+| Stepping one month | Home, Budgets | `MonthStepper` (`size="compact"` in a header accessory) |
+| A titled group inside a screen, with an optional trailing action | Recent transactions, Monthly budgets | `SectionHeader` |
 | Confirming a destructive action | Void, Archive, Delete | `dialog.confirm` with `tone: 'destructive'` |
 
 `ActionTileRow` rules:
