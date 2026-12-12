@@ -9,13 +9,6 @@ import type {
   TransactionInput,
 } from '@/features/transactions/transaction.types';
 import type { CurrencyCode } from '@/features/currency/currency';
-import {
-  defaultPremiumCheck,
-  requirePremiumBeyondLimit,
-  withinFreeAllowance,
-  type PremiumCheck,
-} from '@/features/premium/premium-guard';
-import { freeLimits } from '@/features/premium/premium.types';
 import { getMessages } from '@/i18n/messages';
 import { collectDueDates, firstScheduledOnOrAfter } from './recurring-schedule';
 import { notifyRecurringDataChanged } from './recurring-data-events';
@@ -80,12 +73,6 @@ export class RecurringTransactionService {
      * that loads this module twice) could not set it deterministically.
      */
     private readonly baseCurrency: () => CurrencyCode = getBaseCurrency,
-    /**
-     * Whether Premium is active. Injected for the same reason as the base
-     * currency: the cache is process-global and a test cannot set it
-     * deterministically across module instances.
-     */
-    private readonly isPremium: PremiumCheck = defaultPremiumCheck,
   ) {}
 
   listRules() {
@@ -119,12 +106,6 @@ export class RecurringTransactionService {
   }
 
   async createRule(input: RecurringRuleInput): Promise<RecurringRuleRecord> {
-    requirePremiumBeyondLimit(
-      'recurringTransactions',
-      freeLimits.activeRecurringRules,
-      (await this.listActiveRules()).length,
-      this.isPremium,
-    );
     const { input: normalized, currency } = await this.validateRule(input);
     const timestamp = this.now();
     const rule: RecurringRuleRecord = {
@@ -179,7 +160,7 @@ export class RecurringTransactionService {
    */
   async generateDueOccurrences(): Promise<RecurringGenerationResult> {
     const throughDate = this.today();
-    const dueRules = await this.withinAllowance(await this.repository.listDueRules(throughDate));
+    const dueRules = await this.repository.listDueRules(throughDate);
     let generated = 0;
     let limitedRules = 0;
 
@@ -239,12 +220,6 @@ export class RecurringTransactionService {
   async resumeRule(id: string): Promise<void> {
     const rule = await this.requireRule(id);
     if (rule.endedAt) throw new RecurringActionError('rule_ended', getMessages().recurring.endedCannotResume);
-    requirePremiumBeyondLimit(
-      'recurringTransactions',
-      freeLimits.activeRecurringRules,
-      (await this.listActiveRules()).filter((active) => active.id !== id).length,
-      this.isPremium,
-    );
     const nextOccurrenceDate = firstScheduledOnOrAfter(
       rule.startDate,
       this.today(),
@@ -471,16 +446,6 @@ export class RecurringTransactionService {
       note: occurrence.note,
       exchangeRate,
     };
-  }
-
-  /** Keep only the rules a free install is still allowed to generate. */
-  private async withinAllowance(rules: RecurringRuleRecord[]): Promise<RecurringRuleRecord[]> {
-    if (this.isPremium()) return rules;
-    const allowed = new Set(
-      withinFreeAllowance(await this.listActiveRules(), freeLimits.activeRecurringRules, this.isPremium)
-        .map((rule) => rule.id),
-    );
-    return rules.filter((rule) => allowed.has(rule.id));
   }
 
   private async requireRule(id: string) {

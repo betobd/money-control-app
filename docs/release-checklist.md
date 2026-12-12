@@ -12,7 +12,7 @@ Run and confirm all pass:
 - Android production export: `npx expo export --platform android`
 - `git diff --check` — no whitespace/conflict markers
 
-Per-feature test scripts are defined in `package.json` (`test:accounts`, `test:categories`, `test:transactions`, `test:refunds`, `test:budgets`, `test:reports`, `test:recurring`, `test:credit-cards`, `test:notifications`, `test:backup`, `test:data-export`, `test:premium`, `test:security`, `test:currency`, `test:exchange-rates`, `test:multi-currency-migration`, `test:investments`, `test:onboarding`). `test:categories` also runs `scripts/validate-category-icons.mjs`.
+Per-feature test scripts are defined in `package.json` (`test:accounts`, `test:categories`, `test:transactions`, `test:refunds`, `test:budgets`, `test:reports`, `test:recurring`, `test:credit-cards`, `test:notifications`, `test:backup`, `test:data-export`, `test:security`, `test:currency`, `test:exchange-rates`, `test:multi-currency-migration`, `test:investments`, `test:onboarding`). `test:categories` also runs `scripts/validate-category-icons.mjs`.
 
 ## Financial correctness (must hold)
 
@@ -27,13 +27,6 @@ Per-feature test scripts are defined in `package.json` (`test:accounts`, `test:c
 - Positive card balances display as **Credit balance**, not **Current debt**.
 - Restore over an existing database that contains a linked refund succeeds.
 - A failed restore leaves the current database unchanged.
-
-## Premium (see docs/premium.md)
-
-- A free install can record accounts, transactions, transfers, cards, budgets, backups and App Lock with nothing blocked.
-- Refusals name the feature and are readable: no raw error text reaches the user.
-- Lapsing hides and deletes nothing: investments, assets and loans stay visible and keep counting in net worth; recurring rules past the allowance are skipped but not paused in the database; accounts in a further currency keep working.
-- The production build carries no Premium override: `EXPO_PUBLIC_PREMIUM_OVERRIDE` is set on the EAS `preview` profile only.
 
 ## Data integrity
 

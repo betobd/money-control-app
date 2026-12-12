@@ -12,11 +12,6 @@ import type { LoanService } from '@/features/loans/loan.service';
 import type { LoanView, NewLoanRecords } from '@/features/loans/loan.types';
 import { notifyFinancialDataChanged, type FinancialDataChange } from '@/features/transactions/financial-data-events';
 import { isValidCalendarDate } from '@/features/transactions/transaction-date';
-import {
-  defaultPremiumCheck,
-  requirePremium,
-  type PremiumCheck,
-} from '@/features/premium/premium-guard';
 import { getMessages } from '@/i18n/messages';
 import type { AssetRepository } from './asset.repository';
 import {
@@ -161,14 +156,12 @@ type AssetServiceOptions = {
   createId: () => string;
   now?: () => string;
   notifyChanged?: (change: FinancialDataChange) => void;
-  isPremium?: PremiumCheck;
 };
 
 export class AssetService {
   private readonly createId: () => string;
   private readonly now: () => string;
   private readonly notifyChanged: (change: FinancialDataChange) => void;
-  private readonly isPremium: PremiumCheck;
 
   constructor(
     private readonly repository: AssetRepository,
@@ -178,7 +171,6 @@ export class AssetService {
     this.createId = options.createId;
     this.now = options.now ?? (() => new Date().toISOString());
     this.notifyChanged = options.notifyChanged ?? notifyFinancialDataChanged;
-    this.isPremium = options.isPremium ?? defaultPremiumCheck;
   }
 
   async listViews(rates: ValuationRates, includeArchived = false): Promise<AssetView[]> {
@@ -207,7 +199,6 @@ export class AssetService {
   }
 
   async create(input: NewAssetInput): Promise<{ asset: Asset; loan: NewLoanRecords | null }> {
-    requirePremium('assetsAndLoans', this.isPremium);
     const errors = validateAssetInput(input);
     validateValue(input.valueMinor, input.valuationDate, errors);
     let loan: NewLoanRecords | null = null;
@@ -289,9 +280,6 @@ export class AssetService {
 
   /** Records the value on a date; a second value on the same date replaces the first. */
   async recordValuation(input: AssetValuationInput): Promise<void> {
-    // The asset and its last valuation stay visible when Premium lapses; adding a
-    // new valuation is what stops (ADR 0011).
-    requirePremium('assetsAndLoans', this.isPremium);
     await this.requireAsset(input.assetId);
     const errors: AssetValidationErrors = {};
     validateValue(input.valueMinor, input.valuationDate, errors);

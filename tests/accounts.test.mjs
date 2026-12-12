@@ -43,15 +43,10 @@ class MemoryAccountRepository {
   }
 }
 
-function setup(options = {}) {
+function setup() {
   const repository = new MemoryAccountRepository();
   let id = 0;
-  const service = new AccountService(repository, {
-    createId: () => `id-${++id}`,
-    now: () => NOW,
-    isPremium: () => true,
-    ...options,
-  });
+  const service = new AccountService(repository, { createId: () => `id-${++id}`, now: () => NOW });
   return { repository, service };
 }
 

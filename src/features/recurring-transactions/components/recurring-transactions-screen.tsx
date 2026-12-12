@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,9 +17,6 @@ import { DialogHost, useDialog } from '@/components/dialog';
 import { spacing, typography } from '@/constants/theme';
 import { toUserMessage } from '@/errors/user-error';
 import { formatMoneyWithSymbol } from '@/features/currency/currency';
-import { withinFreeAllowance } from '@/features/premium/premium-guard';
-import { freeLimits } from '@/features/premium/premium.types';
-import { usePremium } from '@/features/premium/use-premium';
 import { categoryPathLabel } from '@/features/transactions/transaction-presentation';
 import { formatTransactionDate } from '@/features/transactions/transaction-date';
 import { TransactionValidationError } from '@/features/transactions/transaction.service';
@@ -48,14 +45,7 @@ export function RecurringTransactionsScreen() {
   const busy = busyId !== null;
   const activeRules = rules.filter((rule) => rule.isActive && !rule.endedAt);
   const pausedRules = rules.filter((rule) => !rule.isActive && !rule.endedAt);
-  const { isActive: isPremium } = usePremium();
-  // Which active rules still generate on a free install. The same calculation the
-  // generator runs, so the list shows exactly what happens (ADR 0011).
-  const generating = new Set(
-    withinFreeAllowance(activeRules, freeLimits.activeRecurringRules, () => isPremium).map((rule) => rule.id),
-  );
-  const atFreeLimit = !isPremium && activeRules.length >= freeLimits.activeRecurringRules;
-  const openCreate = () => router.push((atFreeLimit ? '/premium' : '/recurring-form') as Href);
+  const openCreate = () => router.push('/recurring-form');
   const endedRules = rules.filter((rule) => Boolean(rule.endedAt));
 
   async function confirm(occurrence: RecurringOccurrenceListItem) {
@@ -221,7 +211,6 @@ export function RecurringTransactionsScreen() {
                 ) : activeRules.map((rule) => (
                   <RuleCard
                     key={rule.id}
-                    beyondFreePlan={!generating.has(rule.id)}
                     busy={busy}
                     onEdit={() => router.push({ pathname: '/recurring-form', params: { id: rule.id } })}
                     onEnd={() => endRule(rule)}
@@ -378,7 +367,6 @@ function OccurrenceCard({
 function RuleCard({
   rule,
   busy = false,
-  beyondFreePlan = false,
   onEdit,
   onToggle,
   onEnd,
@@ -386,8 +374,6 @@ function RuleCard({
 }: {
   rule: RecurringRuleListItem;
   busy?: boolean;
-  /** Active, but past the free allowance, so the generator skips it. */
-  beyondFreePlan?: boolean;
   onEdit: () => void;
   onToggle: () => void;
   onEnd: () => void;
@@ -415,11 +401,6 @@ function RuleCard({
           <Text accessibilityLabel={t.recurring.ruleStatusAccessibility(status)} style={[styles.status, { color: ended ? theme.mutedText : rule.isActive ? theme.income : theme.warning }]}>{status}</Text>
         </View>
       </View>
-      {beyondFreePlan ? (
-        <Text style={[styles.meta, { color: theme.warning }]}>
-          {t.premium.limits.pausedByLimit} · {t.premium.limits.recurringTransactions(freeLimits.activeRecurringRules)}
-        </Text>
-      ) : null}
       {!ended ? (
         <View style={styles.actions}>
           <Button disabled={busy} label={t.recurring.editFuture} onPress={onEdit} size="sm" />

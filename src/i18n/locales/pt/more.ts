@@ -58,12 +58,6 @@ export const more: typeof en = {
       accessibilityLabel: 'Gerenciar transações recorrentes',
       accessibilityHint: 'Veja as pendentes e gerencie as regras recorrentes',
     },
-    premium: {
-      label: 'Premium',
-      description: 'Investimentos, bens, empréstimos, exportar em CSV e mais',
-      accessibilityLabel: 'Abrir o Premium',
-      accessibilityHint: 'Veja o que o Premium libera e a situação do seu plano',
-    },
     language: {
       label: 'Idioma',
       accessibilityLabel: 'Alterar idioma',

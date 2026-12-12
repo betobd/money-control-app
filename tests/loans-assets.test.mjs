@@ -161,10 +161,10 @@ function setup() {
     (change) => { changes.push(change); }, testBaseCurrency,
   );
   const loans = new LoanService(new AccountRepo(ledger), new LoanRepo(ledger), new CategoryRepo(ledger), transactions, {
-    createId, now: () => NOW, today: () => TODAY, notifyChanged: (change) => { changes.push(change); }, isPremium: () => true,
+    createId, now: () => NOW, today: () => TODAY, notifyChanged: (change) => { changes.push(change); },
   });
   const assets = new AssetService(new AssetRepo(ledger), loans, {
-    createId, now: () => NOW, notifyChanged: (change) => { changes.push(change); }, isPremium: () => true,
+    createId, now: () => NOW, notifyChanged: (change) => { changes.push(change); },
   });
   return { ledger, transactions, loans, assets, changes };
 }

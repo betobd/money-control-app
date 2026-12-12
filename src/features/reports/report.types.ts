@@ -10,17 +10,6 @@ export const reportPeriodPresets = [
 ] as const;
 
 export type ReportPeriodPreset = (typeof reportPeriodPresets)[number];
-
-/**
- * The periods a free install can read: this month and the previous one, each
- * still compared against the month before it. Longer ranges are Premium
- * (ADR 0011) — they are what becomes valuable once months of history exist.
- */
-export const freeReportPresets: readonly ReportPeriodPreset[] = ['current-month', 'previous-month'];
-
-export function isFreeReportPreset(preset: ReportPeriodPreset): boolean {
-  return freeReportPresets.includes(preset);
-}
 export type ReportGrouping = 'day' | 'month';
 
 export type ReportPeriod = {

@@ -58,12 +58,6 @@ export const more: typeof en = {
       accessibilityLabel: 'Gérer les transactions récurrentes',
       accessibilityHint: 'Consulter les échéances à traiter et gérer les règles récurrentes',
     },
-    premium: {
-      label: 'Premium',
-      description: 'Placements, biens, prêts, export CSV et plus',
-      accessibilityLabel: 'Ouvrir Premium',
-      accessibilityHint: 'Voir ce que Premium débloque et l’état de votre formule',
-    },
     language: {
       label: 'Langue',
       accessibilityLabel: 'Changer de langue',

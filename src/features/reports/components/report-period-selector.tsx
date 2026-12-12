@@ -1,5 +1,3 @@
-import { useRouter, type Href } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -10,9 +8,7 @@ import { borderRadii, borderWidths, spacing, typography } from '@/constants/them
 import { useAppTheme } from '@/hooks/use-app-theme';
 import type { Messages } from '@/i18n/messages';
 import { useMessages } from '@/i18n/use-messages';
-import { usePremium } from '@/features/premium/use-premium';
 import { ReportPeriodValidationError, resolveReportPeriod } from '../report-period';
-import { isFreeReportPreset } from '../report.types';
 import type { ReportPeriodPreset, ReportPeriodSelection } from '../report.types';
 
 const presets: { value: ReportPeriodPreset; label: (t: Messages) => string }[] = [
@@ -33,8 +29,6 @@ type Props = {
 export function ReportPeriodSelector({ selection, periodLabel, onChange }: Props) {
   const theme = useAppTheme();
   const t = useMessages();
-  const router = useRouter();
-  const { isActive: isPremium } = usePremium();
   const [dateFrom, setDateFrom] = useState(selection.customDateFrom ?? '');
   const [dateTo, setDateTo] = useState(selection.customDateTo ?? '');
   const [error, setError] = useState<string>();
@@ -58,21 +52,14 @@ export function ReportPeriodSelector({ selection, periodLabel, onChange }: Props
         showsHorizontalScrollIndicator={false}>
         {presets.map((preset) => {
           const selected = preset.value === selection.preset;
-          // Longer periods are Premium. The chip stays visible and says why
-          // instead of disappearing, so the offer is legible rather than missing.
-          const locked = !isPremium && !isFreeReportPreset(preset.value);
           return (
             <Pressable
-              accessibilityHint={locked ? t.premium.locked.reportHistory : undefined}
-              accessibilityLabel={locked ? `${preset.label(t)} — ${t.premium.badge}` : undefined}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               key={preset.value}
               onPress={() => {
                 setError(undefined);
-                if (locked) {
-                  router.push('/premium' as Href);
-                } else if (preset.value === 'custom') {
+                if (preset.value === 'custom') {
                   let customDateFrom = dateFrom;
                   let customDateTo = dateTo;
                   try {
@@ -93,13 +80,6 @@ export function ReportPeriodSelector({ selection, periodLabel, onChange }: Props
                 styles.chip,
                 { backgroundColor: selected ? theme.tintPrimary : theme.elevatedSurface },
               ]}>
-              {locked ? (
-                <SymbolView
-                  name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }}
-                  size={14}
-                  tintColor={theme.mutedText}
-                />
-              ) : null}
               <Text style={[
                 styles.chipText,
                 { color: selected ? theme.primaryText : theme.secondaryText },
@@ -139,10 +119,7 @@ const styles = StyleSheet.create({
   container: { gap: spacing.sm },
   presets: { gap: spacing.sm, paddingHorizontal: spacing.md },
   chip: {
-    alignItems: 'center',
     borderRadius: borderRadii.full,
-    flexDirection: 'row',
-    gap: spacing.xs,
     justifyContent: 'center',
     minHeight: 48,
     paddingHorizontal: spacing.md,

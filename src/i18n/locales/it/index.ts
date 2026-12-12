@@ -21,7 +21,6 @@ import { budgets } from './budgets';
 import { recurring } from './recurring';
 import { assets } from './assets';
 import { loans } from './loans';
-import { premium } from './premium';
 
 export const it: Messages = {
   common,
@@ -46,5 +45,4 @@ export const it: Messages = {
   recurring,
   assets,
   loans,
-  premium,
 };

@@ -1,7 +1,15 @@
 # ADR 0011: Premium monetization
 
-- Status: Accepted
+- Status: Superseded by [ADR 0012](0012-free-app-no-purchases.md)
 - Date: 2026-09-17
+- Superseded: 2026-12-12
+
+> This decision was implemented and then withdrawn before the app's first public
+> release. No build carrying these gates reached a user outside the developer's own
+> phone. The record is kept because the reasoning below — in particular that a
+> paywall must never hold a person's own financial records hostage — still binds any
+> future attempt to monetize. The code was removed; nothing in this file describes
+> the app as it ships.
 
 ## Context
 

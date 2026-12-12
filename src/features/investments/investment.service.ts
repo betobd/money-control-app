@@ -2,11 +2,6 @@ import type { AccountRepository } from '@/features/accounts/account.repository';
 import type { Account } from '@/features/accounts/account.types';
 import { isSupportedCurrency } from '@/features/currency/currency';
 import { notifyFinancialDataChanged } from '@/features/transactions/financial-data-events';
-import {
-  defaultPremiumCheck,
-  requirePremium,
-  type PremiumCheck,
-} from '@/features/premium/premium-guard';
 import { getMessages } from '@/i18n/messages';
 import type { InvestmentRepository } from './investment.repository';
 import {
@@ -128,13 +123,11 @@ export function validateInvestmentInput(input: InvestmentAccountInput): {
 type InvestmentServiceOptions = {
   createId: () => string;
   now?: () => string;
-  isPremium?: PremiumCheck;
 };
 
 export class InvestmentService {
   private readonly createId: () => string;
   private readonly now: () => string;
-  private readonly isPremium: PremiumCheck;
 
   constructor(
     private readonly accountRepository: AccountRepository,
@@ -143,7 +136,6 @@ export class InvestmentService {
   ) {
     this.createId = options.createId;
     this.now = options.now ?? (() => new Date().toISOString());
-    this.isPremium = options.isPremium ?? defaultPremiumCheck;
   }
 
   async get(accountId: string): Promise<InvestmentAccount | null> {
@@ -156,7 +148,6 @@ export class InvestmentService {
   }
 
   async create(input: InvestmentAccountInput): Promise<InvestmentAccount> {
-    requirePremium('investments', this.isPremium);
     const normalized = await this.validate(input);
     const timestamp = this.now();
     const account: Account = {

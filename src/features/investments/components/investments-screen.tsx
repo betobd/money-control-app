@@ -1,4 +1,4 @@
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +10,6 @@ import { formatMoney, formatMoneyNumber } from '@/features/currency/currency';
 import { useBaseCurrency } from '@/features/settings/use-base-currency';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { useMessages } from '@/i18n/use-messages';
-import { usePremium } from '@/features/premium/use-premium';
 import { formatEstimatedReturn, investmentTypeLabels } from '../investment-format';
 import { investmentTypes, type InvestmentAllocationSlice, type InvestmentType } from '../investment.types';
 import { useInvestments } from '../use-investments';
@@ -31,10 +30,6 @@ export function InvestmentsScreen() {
   const router = useRouter();
   const { portfolio, loading, error, reload } = useInvestments();
   const baseCurrency = useBaseCurrency();
-  const { isActive: isPremium } = usePremium();
-  // A free install sees its investments (they still count in net worth) and is
-  // taken to the offer when it tries to add another one.
-  const openCreate = () => router.push((isPremium ? '/investment-form' : '/premium') as Href);
 
   const gainBase = portfolio.estimatedGainLossBaseMinor;
   const gainColor =
@@ -47,7 +42,7 @@ export function InvestmentsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.appBackground, paddingTop: insets.top }]}>
       <ScreenHeader
-        action={{ kind: 'add', accessibilityLabel: t.investments.addInvestment, onPress: openCreate }}
+        action={{ kind: 'add', accessibilityLabel: t.investments.addInvestment, onPress: () => router.push('/investment-form') }}
         leading="back"
         title={t.investments.title}
       />
@@ -125,7 +120,7 @@ export function InvestmentsScreen() {
 
             {portfolio.accounts.length === 0 ? (
               <EmptyState
-                action={{ label: t.investments.addInvestment, onPress: openCreate, accessibilityLabel: t.investments.addFirstInvestment }}
+                action={{ label: t.investments.addInvestment, onPress: () => router.push('/investment-form'), accessibilityLabel: t.investments.addFirstInvestment }}
                 body={t.investments.emptyBody}
                 icon={{ ios: 'chart.line.uptrend.xyaxis', android: 'trending_up', web: 'trending_up' }}
                 title={t.investments.emptyTitle}

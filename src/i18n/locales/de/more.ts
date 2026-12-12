@@ -58,12 +58,6 @@ export const more: typeof en = {
       accessibilityLabel: 'Wiederkehrende Buchungen verwalten',
       accessibilityHint: 'Fällige Buchungen prüfen und wiederkehrende Regeln verwalten',
     },
-    premium: {
-      label: 'Premium',
-      description: 'Geldanlagen, Vermögen, Kredite, CSV-Export und mehr',
-      accessibilityLabel: 'Premium öffnen',
-      accessibilityHint: 'Sieh, was Premium freischaltet, und den Stand deines Plans',
-    },
     language: {
       label: 'Sprache',
       accessibilityLabel: 'Sprache ändern',

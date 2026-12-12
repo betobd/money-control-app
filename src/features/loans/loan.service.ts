@@ -17,11 +17,6 @@ import { notifyFinancialDataChanged, type FinancialDataChange } from '@/features
 import { bogotaToday, isValidCalendarDate } from '@/features/transactions/transaction-date';
 import { isTransactionValidationError, type TransactionService } from '@/features/transactions/transaction.service';
 import type { TransactionRecord, TransactionValidationErrors } from '@/features/transactions/transaction.types';
-import {
-  defaultPremiumCheck,
-  requirePremium,
-  type PremiumCheck,
-} from '@/features/premium/premium-guard';
 import { getMessages } from '@/i18n/messages';
 import type { LoanMetadataWithAsset, LoanRepository } from './loan.repository';
 import type {
@@ -147,7 +142,6 @@ type LoanServiceOptions = {
   now?: () => string;
   today?: () => string;
   notifyChanged?: (change: FinancialDataChange) => void;
-  isPremium?: PremiumCheck;
 };
 
 export class LoanService {
@@ -155,7 +149,6 @@ export class LoanService {
   private readonly now: () => string;
   private readonly today: () => string;
   private readonly notifyChanged: (change: FinancialDataChange) => void;
-  private readonly isPremium: PremiumCheck;
 
   constructor(
     private readonly accounts: AccountRepository,
@@ -168,7 +161,6 @@ export class LoanService {
     this.now = options.now ?? (() => new Date().toISOString());
     this.today = options.today ?? (() => bogotaToday());
     this.notifyChanged = options.notifyChanged ?? notifyFinancialDataChanged;
-    this.isPremium = options.isPremium ?? defaultPremiumCheck;
   }
 
   async list(includeArchived = false): Promise<LoanView[]> {
@@ -199,7 +191,6 @@ export class LoanService {
    * can be created together with its loan in one database transaction.
    */
   async prepare(input: LoanInput): Promise<NewLoanRecords> {
-    requirePremium('assetsAndLoans', this.isPremium);
     const normalized = { ...input, name: input.name.trim() };
     await this.validate(normalized);
     const timestamp = this.now();
@@ -282,7 +273,6 @@ export class LoanService {
 
   /** Records a cuota. The whole amount is an expense; the principal repays the loan. */
   async recordPayment(input: LoanPaymentInput): Promise<TransactionRecord> {
-    requirePremium('assetsAndLoans', this.isPremium);
     const t = getMessages().loans.payment;
     const loan = await this.requireActiveLoan(input.loanAccountId);
     const errors: LoanPaymentValidationErrors = {};
@@ -319,7 +309,6 @@ export class LoanService {
 
   /** Records an abono: a transfer into the loan, which is not an expense. */
   async recordExtraPayment(input: LoanExtraPaymentInput): Promise<TransactionRecord> {
-    requirePremium('assetsAndLoans', this.isPremium);
     const t = getMessages().loans.payment;
     const loan = await this.requireActiveLoan(input.loanAccountId);
     const source = input.sourceAccountId ? await this.accounts.findById(input.sourceAccountId) : null;
@@ -348,7 +337,6 @@ export class LoanService {
    * non-cash adjustment: it changes the debt and net worth, never income or expenses.
    */
   async updateFromStatement(input: LoanStatementInput): Promise<LoanBalanceAdjustment> {
-    requirePremium('assetsAndLoans', this.isPremium);
     const t = getMessages().loans.statement;
     const loan = await this.requireActiveLoan(input.loanAccountId);
     const errors: LoanStatementValidationErrors = {};

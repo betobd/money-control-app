@@ -78,7 +78,6 @@
     "test:loans-assets": "node --import tsx --test tests/loans-assets.test.mjs && python tests/assets_and_loans_migration_database_test.py",
     "test:i18n": "node --import tsx --test tests/i18n.test.mjs",
     "test:onboarding": "node --import tsx --test tests/onboarding.test.mjs && python tests/onboarding_migration_database_test.py",
-    "test:premium": "node --import tsx --test tests/premium.test.mjs",
     "test:data-export": "node --import tsx --test tests/data-export.test.mjs && python tests/data_export_database_test.py"
   },
   "private": true

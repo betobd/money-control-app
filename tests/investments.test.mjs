@@ -135,13 +135,11 @@ function setup() {
   const service = new InvestmentService(accountRepository, investmentRepository, {
     createId: () => `inv-${++id}`,
     now: () => NOW,
-    isPremium: () => true,
   });
   const valuationService = new InvestmentValuationService(accountRepository, investmentRepository, {
     createId: () => `val-${++id}`,
     now: () => NOW,
     today: () => TODAY,
-    isPremium: () => true,
   });
   return { db, service, valuationService };
 }

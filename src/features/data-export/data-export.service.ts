@@ -1,9 +1,4 @@
 import type { AccountWithBalance } from '@/features/accounts/account.types';
-import {
-  defaultPremiumCheck,
-  requirePremium,
-  type PremiumCheck,
-} from '@/features/premium/premium-guard';
 import type { BudgetMonthView } from '@/features/budgets/budget.types';
 import { calculateCreditCardUtilization } from '@/features/credit-cards/credit-card-utilization';
 import { formatMoneyWithSymbol, isSupportedCurrency } from '@/features/currency/currency';
@@ -72,8 +67,6 @@ type DataExportServiceOptions = {
    * account in the user's own currency.
    */
   resolveValuationRates: () => Promise<ValuationRates>;
-  /** Whether Premium is active. CSV files are Premium; the overview is not. */
-  isPremium?: PremiumCheck;
 };
 
 export type DataExportErrorCode = 'no_data' | 'row_limit_exceeded';
@@ -185,11 +178,9 @@ export class DataExportService {
   ) {
     this.today = options.today ?? (() => bogotaToday());
     this.resolveValuationRates = options.resolveValuationRates;
-    this.isPremium = options.isPremium ?? defaultPremiumCheck;
   }
 
   private readonly resolveValuationRates: () => Promise<ValuationRates>;
-  private readonly isPremium: PremiumCheck;
 
   cleanupStaleFiles(): Promise<void> {
     return this.files.cleanupStaleFiles();
@@ -244,7 +235,6 @@ export class DataExportService {
   }
 
   async exportTransactions(options: TransactionExportOptions): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const today = this.today();
     const query = normalizeExportQuery(options, today);
     const preview = await this.previewTransactions(options);
@@ -299,7 +289,6 @@ export class DataExportService {
   }
 
   async exportAccounts(): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const rates = await this.resolveValuationRates();
     const rows = (await this.accounts.list(true))
       .sort(compareAuditRows)
@@ -355,7 +344,6 @@ export class DataExportService {
   }
 
   async exportBudgets(month: string): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const rows = (await this.budgets.listMonth(month)).budgets;
     this.requireRows('budgets', rows.length, exportLimits.otherRows);
     const columns: CsvColumn<BudgetCsvRow>[] = [
@@ -375,7 +363,6 @@ export class DataExportService {
   }
 
   async exportRecurringRules(options: RecurringExportOptions): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const rows = (await this.recurring.listRules())
       .sort(compareAuditRows)
       .map((rule): RecurringCsvRow => ({ ...rule, lifecycleStatus: lifecycleStatus(rule) }));
@@ -413,7 +400,6 @@ export class DataExportService {
   }
 
   async exportCreditCardStatements(): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const today = this.today();
     const rows = (await this.repository.listCreditCardStatementSources()).map(
       (source): StatementCsvRow => ({
@@ -449,7 +435,6 @@ export class DataExportService {
   }
 
   async exportReport(selection: ReportPeriodSelection): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const data = await this.reports.load(selection, this.today());
     const rows = reportRows(data);
     const columns: CsvColumn<ReportCsvRow>[] = [
@@ -473,7 +458,6 @@ export class DataExportService {
   }
 
   async exportInvestments(): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const rates = await this.resolveValuationRates();
     const portfolio = await this.investments.getPortfolio(rates);
     const rows = [...portfolio.accounts].sort((left, right) =>
@@ -505,7 +489,6 @@ export class DataExportService {
   }
 
   async exportInvestmentValuations(): Promise<ExportResult> {
-    requirePremium('csvExport', this.isPremium);
     const rates = await this.resolveValuationRates();
     const portfolio = await this.investments.getPortfolio(rates);
     const nameById = new Map(portfolio.accounts.map((view) => [view.account.id, view.account.name]));

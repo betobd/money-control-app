@@ -56,12 +56,6 @@ export const more = {
       accessibilityLabel: 'Manage recurring transactions',
       accessibilityHint: 'Review due occurrences and manage recurring rules',
     },
-    premium: {
-      label: 'Premium',
-      description: 'Investments, assets, loans, CSV export and more',
-      accessibilityLabel: 'Open Premium',
-      accessibilityHint: 'Review what Premium unlocks and the status of your plan',
-    },
     language: {
       label: 'Language',
       accessibilityLabel: 'Change language',
