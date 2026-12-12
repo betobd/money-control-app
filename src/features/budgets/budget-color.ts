@@ -1,6 +1,5 @@
-import { useColorScheme } from 'react-native';
-
 import { budgetSwatches, type BudgetColorKey } from '@/constants/theme';
+import { useColorSchemeName } from '@/hooks/use-color-scheme-name';
 
 /**
  * Resolves a stored budget color key to a concrete hex for the active scheme.
@@ -20,6 +19,6 @@ export function resolveBudgetColor(
  * a fallback color from the theme.
  */
 export function useBudgetColor() {
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const scheme = useColorSchemeName();
   return (color: BudgetColorKey | null, fallback: string) => resolveBudgetColor(color, scheme, fallback);
 }

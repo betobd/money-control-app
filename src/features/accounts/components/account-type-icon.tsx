@@ -14,11 +14,20 @@ const accountIcons: Record<AccountType, SymbolViewProps['name']> = {
   other: { ios: 'square.stack.3d.up.fill', android: 'category', web: 'category' },
 };
 
-export function AccountTypeIcon({ kind, size = 40 }: { kind: AccountType; size?: number }) {
+export function AccountTypeIcon({
+  kind,
+  size = 40,
+  iconSize = 20,
+}: {
+  kind: AccountType;
+  size?: number;
+  /** Glyph size. Lower it with `size` so a small chip keeps its padding. */
+  iconSize?: number;
+}) {
   const theme = useAppTheme();
   const { color, background } = tintFor(kind, theme);
 
-  return <IconChip background={background} color={color} icon={accountIcons[kind]} iconSize={20} size={size} />;
+  return <IconChip background={background} color={color} icon={accountIcons[kind]} iconSize={iconSize} size={size} />;
 }
 
 function tintFor(kind: AccountType, theme: ReturnType<typeof useAppTheme>) {

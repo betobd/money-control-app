@@ -258,3 +258,35 @@ export type MonthlyTransactionSummary = {
   netExpenses: number;
   net: number;
 };
+
+/**
+ * The account each kind of movement was last recorded against.
+ *
+ * The add-transaction form pre-selects these, because the account decides the
+ * entry currency: without a pre-selection every single entry starts in the base
+ * currency and has to be corrected. Derived from the ledger rather than stored as
+ * a setting — the answer is already in the table, and one read cannot drift from
+ * what the user actually did.
+ *
+ * A transfer carries both legs, so its two fields always come from the same row.
+ */
+export type LastUsedAccounts = {
+  expense: string | null;
+  income: string | null;
+  transferSource: string | null;
+  transferDestination: string | null;
+};
+
+/** Nothing recorded yet, or a read that found no posted movement. */
+export const NO_LAST_USED_ACCOUNTS: LastUsedAccounts = {
+  expense: null,
+  income: null,
+  transferSource: null,
+  transferDestination: null,
+};
+
+/** How a category earned its place at the front of the add-transaction grid. */
+export type CategoryUsage = {
+  categoryId: string;
+  uses: number;
+};

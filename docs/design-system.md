@@ -46,6 +46,7 @@ needs to be told what to do. Once items exist, it is the header `+`, on every sc
 | A secondary command in a header | Clear all | `ScreenHeader` `action={{ kind: 'text' }}` |
 | Choosing between a few views of one screen | Due / Rules / History · Expense / Income | `SegmentedControl` |
 | Several actions on a row, shown on demand | Category actions | `ActionSheet` |
+| Picking one account, inline | Add transaction: paid from / to account | `AccountChipRow` (falls back to `AccountPicker` past four accounts) |
 | Confirming a destructive action | Void, Archive, Delete | `dialog.confirm` with `tone: 'destructive'` |
 
 `ActionTileRow` rules:

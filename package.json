@@ -67,7 +67,7 @@
     "test:backup": "node --import tsx --test tests/backup.test.mjs && python tests/backup_restore_database_test.py",
     "test:accounts": "node --import tsx --test tests/accounts.test.mjs && python tests/accounts_database_test.py",
     "test:categories": "node scripts/validate-category-icons.mjs && node --import tsx --test tests/categories.test.mjs tests/category-search.test.mjs && python tests/categories_database_test.py && python tests/category_subcategories_migration_database_test.py",
-    "test:transactions": "node --import tsx --test tests/transactions.test.mjs && python tests/transactions_database_test.py",
+    "test:transactions": "node --import tsx --test tests/transactions.test.mjs && python tests/transactions_database_test.py && python tests/add_transaction_queries_database_test.py",
     "test:refunds": "node --import tsx --test tests/refunds.test.mjs && python tests/refunds_database_test.py && python tests/refunds_migration_database_test.py",
     "test:budgets-schema": "python tests/budgets_schema_database_test.py",
     "test:budgets": "node --import tsx --test tests/budgets.test.mjs && python tests/budgets_schema_database_test.py && python tests/budgets_database_test.py && python tests/monthly_budget_ceiling_migration_database_test.py",

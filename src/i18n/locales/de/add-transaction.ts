@@ -38,6 +38,13 @@ export const addTransaction: typeof en = {
   transactionType: 'Buchungsart',
   amount: 'Betrag',
   amountIn: (currencyName: string) => `Betrag in ${currencyName}`,
+  paidFrom: 'Bezahlt von',
+  receivedIn: 'Erhalten auf',
+  approxInBase: (amount: string, base: string) => `≈ ${amount} ${base}`,
+  chipRow: {
+    openPicker: 'Alle',
+    openPickerA11y: 'Alle Konten mit Saldo anzeigen',
+  },
   upToTwoDecimals: 'Bis zu 2 Nachkommastellen',
   wholeUnitsOnly: 'Ohne Nachkommastellen',
   saving: 'Wird gespeichert…',

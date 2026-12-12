@@ -1,4 +1,6 @@
 import type {
+  CategoryUsage,
+  LastUsedAccounts,
   MonthlyTransactionSummary,
   NormalizedTransactionListQuery,
   TransactionFilterOptions,
@@ -11,6 +13,10 @@ import type {
 export interface TransactionRepository {
   create(transaction: TransactionRecord): Promise<void>;
   findById(id: string): Promise<TransactionListItem | null>;
+  /** The account each kind of movement was last posted against. */
+  findLastUsedAccounts(): Promise<LastUsedAccounts>;
+  /** Categories used most since `since`, most used first. */
+  listCategoryUsage(type: 'expense' | 'income', since: string, limit: number): Promise<CategoryUsage[]>;
   hasAny(): Promise<boolean>;
   list(query: NormalizedTransactionListQuery): Promise<TransactionListPage>;
   listFilterOptions(): Promise<TransactionFilterOptions>;

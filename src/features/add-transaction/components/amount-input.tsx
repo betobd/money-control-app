@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { getBaseCurrency } from '@/features/settings/settings';
 
-import { borderRadii, fonts, spacing, typography } from '@/constants/theme';
+import { borderRadii, borderWidths, fonts, spacing, typography } from '@/constants/theme';
 import { getTypeTone } from '@/features/add-transaction/components/transaction-type-selector';
 import type { TransactionFormType } from '@/features/add-transaction/transaction-form.types';
 import { currencyName, formatMoneyEntry, getCurrency, sanitizeMoneyEntry, type CurrencyCode } from '@/features/currency/currency';
@@ -17,6 +18,19 @@ type AmountInputProps = {
   type: TransactionFormType;
   currency?: CurrencyCode;
   error?: string;
+  /**
+   * Replaces the decimals hint. The add-transaction form shows the amount valued
+   * in the base currency here instead: once the entry is in another currency,
+   * "up to 2 decimals" is the less useful of the two, and both cannot share the
+   * line without the figure above competing with two captions.
+   */
+  footnote?: string;
+  /**
+   * Rendered inside the card, under a divider. The account that decides the entry
+   * currency belongs in the same card as the amount, not in a field further down
+   * the form.
+   */
+  children?: ReactNode;
 };
 
 /**
@@ -34,7 +48,17 @@ function formatAmountEntry(value: string, currency: CurrencyCode): string {
   return formatMoneyEntry(value, currency) || '0';
 }
 
-export function AmountInput({ autoFocus = true, digits, label, onDigitsChange, type, currency = getBaseCurrency(), error }: AmountInputProps) {
+export function AmountInput({
+  autoFocus = true,
+  children,
+  digits,
+  footnote,
+  label,
+  onDigitsChange,
+  type,
+  currency = getBaseCurrency(),
+  error,
+}: AmountInputProps) {
   const theme = useAppTheme();
   const t = useMessages();
   const tone = getTypeTone(type, theme);
@@ -59,9 +83,15 @@ export function AmountInput({ autoFocus = true, digits, label, onDigitsChange, t
         <Text style={[styles.currency, { color: theme.mutedText }]}>{currency}</Text>
       </View>
       <Text style={[styles.hint, { color: theme.mutedText }]}>
-        {definition.fractionDigits > 0 ? t.addTransaction.upToTwoDecimals : t.addTransaction.wholeUnitsOnly}
+        {footnote ?? (definition.fractionDigits > 0 ? t.addTransaction.upToTwoDecimals : t.addTransaction.wholeUnitsOnly)}
       </Text>
       {error ? <Text accessibilityLiveRegion="polite" style={[styles.error, { color: theme.destructive }]}>{error}</Text> : null}
+      {children ? (
+        <>
+          <View style={[styles.divider, { backgroundColor: theme.hairline }]} />
+          {children}
+        </>
+      ) : null}
     </View>
   );
 }
@@ -109,4 +139,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   error: { ...typography.caption, textAlign: 'center' },
+  divider: { height: borderWidths.thin, marginTop: spacing.xs },
 });

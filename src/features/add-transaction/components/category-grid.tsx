@@ -7,6 +7,7 @@ import { getTypeTone } from '@/features/add-transaction/components/transaction-t
 import type { TransactionFormType } from '@/features/add-transaction/transaction-form.types';
 import { getCategoryIcon } from '@/features/categories/category-icons';
 import type { Category, CategoryTree } from '@/features/categories/category.types';
+import { orderCategoriesForGrid } from '@/features/add-transaction/category-grid-order';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { useMessages } from '@/i18n/use-messages';
 
@@ -30,6 +31,8 @@ type CategoryGridProps = {
   onViewAll: () => void;
   error?: string;
   subcategoryError?: string;
+  /** Category ids to bring to the front, most used first. */
+  priorityIds?: readonly string[];
 };
 
 /**
@@ -48,6 +51,7 @@ export function CategoryGrid({
   onViewAll,
   error,
   subcategoryError,
+  priorityIds = [],
 }: CategoryGridProps) {
   const theme = useAppTheme();
   const t = useMessages();
@@ -56,6 +60,7 @@ export function CategoryGrid({
   const tint = getTypeTint(type, theme);
   const selectedCategory = categories.find((category) => category.id === selection?.categoryId);
   const subcategories = selectedCategory?.subcategories ?? [];
+  const visibleCategories = orderCategoriesForGrid(categories, priorityIds, selection?.categoryId ?? null);
 
   return (
     <View style={styles.group}>
@@ -71,7 +76,7 @@ export function CategoryGrid({
       </View>
       {error ? <Text accessibilityLiveRegion="polite" style={[styles.empty, { color: theme.destructive }]}>{error}</Text> : null}
       <View accessibilityRole="radiogroup" style={styles.grid}>
-        {categories.map((category) => {
+        {visibleCategories.map((category) => {
           const selected = category.id === selection?.categoryId;
           const icon = getCategoryIcon(category.icon);
           const childCount = category.subcategories.length;

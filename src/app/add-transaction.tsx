@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
 import { toUserMessage } from '@/errors/user-error';
-import { SymbolView } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -15,28 +14,32 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/date-field';
+import { ScreenHeader } from '@/components/screen-header';
 import { borderRadii, borderWidths, spacing, typography } from '@/constants/theme';
+import type { AccountWithBalance } from '@/features/accounts/account.types';
 import { useAccounts } from '@/features/accounts/use-accounts';
 import {
   convertMinor,
   deriveEffectiveRate,
   describeRate,
   formatMoneyEntry,
+  formatMoneyWithSymbol,
   getCurrency,
   parseMoney,
   type CurrencyCode,
 } from '@/features/currency/currency';
 import { useBaseCurrency } from '@/features/settings/use-base-currency';
+import { AccountChipRow } from '@/features/add-transaction/components/account-chip-row';
 import { AccountPicker } from '@/features/add-transaction/components/account-picker';
 import { AmountInput, sanitizeAmountEntry } from '@/features/add-transaction/components/amount-input';
 import { CategoryGrid, type CategorySelection } from '@/features/add-transaction/components/category-grid';
 import { CategoryPicker } from '@/features/add-transaction/components/category-picker';
 import { FixedSaveBar } from '@/features/add-transaction/components/fixed-save-bar';
-import { FormFieldButton } from '@/features/add-transaction/components/form-field-button';
 import { SuccessToast } from '@/features/add-transaction/components/success-toast';
-import { TransactionTypeSelector } from '@/features/add-transaction/components/transaction-type-selector';
-import { TransferAccountFields } from '@/features/add-transaction/components/transfer-account-fields';
+import { TransactionTypeSelector, getTypeTone } from '@/features/add-transaction/components/transaction-type-selector';
 import type { TransactionFormType } from '@/features/add-transaction/transaction-form.types';
+import { useFrequentCategories } from '@/features/add-transaction/use-frequent-categories';
+import { useLastUsedAccounts } from '@/features/add-transaction/use-last-used-accounts';
 import { useCategoryTree } from '@/features/categories/use-categories';
 import { bogotaToday } from '@/features/transactions/transaction-date';
 import { TransactionValidationError } from '@/features/transactions/transaction.service';
@@ -45,7 +48,10 @@ import type { ExchangeRateSnapshotInput, TransactionValidationErrors } from '@/f
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { useMessages } from '@/i18n/use-messages';
 
-type AccountPickerField = 'account' | 'source' | 'destination' | null;
+type AccountPickerField = 'account' | 'destination' | null;
+
+/** A loan only moves through its own screen, so it is never a source or a category leg. */
+const notLoan = (account: AccountWithBalance) => account.type !== 'loan';
 
 export default function AddTransactionModal() {
   const insets = useSafeAreaInsets();
@@ -57,8 +63,11 @@ export default function AddTransactionModal() {
   const [destinationAmountDigits, setDestinationAmountDigits] = useState('');
   const [selection, setSelection] = useState<CategorySelection | null>(null);
   const [categoryPickerVisible, setCategoryPickerVisible] = useState(false);
-  const [selectedAccountId, setSelectedAccountId] = useState<string>();
-  const [destinationAccountId, setDestinationAccountId] = useState<string>();
+  // The account the user picked, if they did. The effective account below falls
+  // back to the suggestion, which is why the choice is stored separately: once it
+  // is written into one field, "not chosen yet" is no longer expressible.
+  const [pickedAccountId, setPickedAccountId] = useState<string>();
+  const [pickedDestinationId, setPickedDestinationId] = useState<string>();
   const [transactionDate, setTransactionDate] = useState(bogotaToday);
   const [note, setNote] = useState('');
   const [accountPickerField, setAccountPickerField] = useState<AccountPickerField>(null);
@@ -70,15 +79,66 @@ export default function AddTransactionModal() {
 
   const { accounts, rates } = useAccounts();
   const baseCurrency = useBaseCurrency();
-  const activeAccounts = accounts.filter((account) => !account.isArchived);
+  const { accounts: lastUsed, loaded: lastUsedLoaded } = useLastUsedAccounts();
+  // Memoized because the pre-selection below depends on this list by identity:
+  // a fresh array every render would re-run the suggestion on every keystroke.
+  const activeAccounts = useMemo(() => accounts.filter((account) => !account.isArchived), [accounts]);
   const expenseTree = useCategoryTree('expense', false).tree;
   const incomeTree = useCategoryTree('income', false).tree;
   const tree = type === 'income' ? incomeTree : expenseTree;
+  // A transfer has no category; 'expense' keeps the argument stable so switching
+  // back from a transfer does not re-read what is already in hand.
+  const frequentCategoryIds = useFrequentCategories(type === 'income' ? 'income' : 'expense');
+  const tone = getTypeTone(type, theme);
+  const toneTint = type === 'income' ? theme.tintIncome : type === 'transfer' ? theme.tintTransfer : theme.tintExpense;
+
+  /**
+   * The account this kind of movement last used, when it is still a legal choice.
+   *
+   * Without it every entry opens in the base currency, which is the whole reason
+   * picking a dollar account used to mean a round trip past the category grid.
+   */
+  const suggestion = useMemo(() => {
+    if (!lastUsedLoaded) return null;
+    const byId = new Map(activeAccounts.map((account) => [account.id, account]));
+    const resolve = (id: string | null, allowed: (account: AccountWithBalance) => boolean) => {
+      const account = id ? byId.get(id) : undefined;
+      return account && allowed(account) ? account.id : undefined;
+    };
+    if (type === 'transfer') {
+      const source = resolve(lastUsed.transferSource, notLoan);
+      return {
+        account: source,
+        destination: resolve(lastUsed.transferDestination, (account) => account.id !== source),
+      };
+    }
+    const account = resolve(type === 'income' ? lastUsed.income : lastUsed.expense, notLoan);
+    return { account, destination: undefined };
+  }, [activeAccounts, lastUsed, lastUsedLoaded, type]);
+
+  // Derived rather than written into state by an effect: an explicit pick wins,
+  // and changing the movement type clears the picks so the new type's suggestion
+  // applies. Storing the suggestion instead would make those two cases
+  // indistinguishable the moment it landed in the field.
+  const selectedAccountId = pickedAccountId ?? suggestion?.account;
+  const destinationAccountId = pickedDestinationId ?? suggestion?.destination;
+
+  // Which accounts each leg may use. A transfer must join two different accounts,
+  // so each side excludes whatever the other one holds.
+  const sourceOptions = useMemo(
+    () => activeAccounts.filter((account) => notLoan(account) && account.id !== destinationAccountId),
+    [activeAccounts, destinationAccountId],
+  );
+  const destinationOptions = useMemo(
+    () => activeAccounts.filter((account) => account.id !== selectedAccountId),
+    [activeAccounts, selectedAccountId],
+  );
+
   const selectedAccount = activeAccounts.find((account) => account.id === selectedAccountId);
   const destinationAccount = activeAccounts.find((account) => account.id === destinationAccountId);
   const sourceCurrency: CurrencyCode = selectedAccount?.currency ?? baseCurrency;
   const destinationCurrency: CurrencyCode = destinationAccount?.currency ?? baseCurrency;
-  const entryCurrency: CurrencyCode = type === 'transfer' ? sourceCurrency : sourceCurrency;
+  const entryCurrency: CurrencyCode = sourceCurrency;
   const crossCurrency = type === 'transfer' && Boolean(selectedAccount) && Boolean(destinationAccount) && sourceCurrency !== destinationCurrency;
   const needsForeignRate = (type !== 'transfer' && sourceCurrency !== baseCurrency) || crossCurrency;
   // The selection is re-resolved against the current tree on every render: a
@@ -86,6 +146,10 @@ export default function AddTransactionModal() {
   // not stay silently selected. Falling back to the first category preserves the
   // existing behaviour of always having one chosen.
   const selectedCategory = tree.find((category) => category.id === selection?.categoryId);
+  // Nothing chosen yet falls back to the category this kind of movement uses
+  // most, not whichever happens to sit first in the list.
+  const mostUsedId = frequentCategoryIds.find((id) => tree.some((category) => category.id === id));
+  const defaultCategory = tree.find((category) => category.id === mostUsedId) ?? tree[0];
   const effectiveSelection: CategorySelection | null = selectedCategory
     ? {
         categoryId: selectedCategory.id,
@@ -93,20 +157,13 @@ export default function AddTransactionModal() {
           ? selection?.subcategoryId ?? null
           : null,
       }
-    : tree[0]
-      ? { categoryId: tree[0].id, subcategoryId: null }
+    : defaultCategory
+      ? { categoryId: defaultCategory.id, subcategoryId: null }
       : null;
   // Which pair the note is about: for a transfer the source leg is what needs a
   // rate against the base, and for everything else it is the entry currency.
   const rateCurrency = crossCurrency && sourceCurrency === baseCurrency ? destinationCurrency : sourceCurrency;
   const rateSnapshot = rateCurrency === baseCurrency ? null : rates.snapshotFor(rateCurrency);
-  // A loan only moves through its own screen: it cannot be the account of an
-  // income or expense, nor send a transfer. It may still receive one (an abono).
-  const pickerAccounts = accountPickerField === 'source'
-    ? activeAccounts.filter((account) => account.id !== destinationAccountId && account.type !== 'loan')
-    : accountPickerField === 'destination'
-      ? activeAccounts.filter((account) => account.id !== selectedAccountId)
-      : activeAccounts.filter((account) => account.type !== 'loan');
 
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -115,6 +172,9 @@ export default function AddTransactionModal() {
   function changeType(next: TransactionFormType) {
     setType(next);
     setSelection(null);
+    setPickedAccountId(undefined);
+    setPickedDestinationId(undefined);
+    setDestinationAmountDigits('');
     setErrors({});
     setGeneralError(undefined);
   }
@@ -124,14 +184,14 @@ export default function AddTransactionModal() {
     setErrors((current) => ({ ...current, categoryId: undefined, subcategoryId: undefined }));
   }
 
-  function selectAccount(id: string) {
-    if (accountPickerField === 'destination') {
-      setDestinationAccountId(id);
-      setErrors((current) => ({ ...current, destinationAccountId: undefined }));
-      return;
-    }
-    setSelectedAccountId(id);
+  function selectSourceAccount(id: string) {
+    setPickedAccountId(id);
     setErrors((current) => ({ ...current, accountId: undefined }));
+  }
+
+  function selectDestinationAccount(id: string) {
+    setPickedDestinationId(id);
+    setErrors((current) => ({ ...current, destinationAccountId: undefined }));
   }
 
   async function save() {
@@ -244,51 +304,66 @@ export default function AddTransactionModal() {
     setErrors((current) => ({ ...current, destinationAmount: undefined }));
   }
 
+  /**
+   * What the typed amount is worth in the base currency, shown under the figure.
+   *
+   * It takes the place of the "up to 2 decimals" hint while the entry is foreign:
+   * seeing the peso value as you type is what catches an amount entered against
+   * the wrong account, which is the mistake this screen used to invite.
+   */
+  const convertedFootnote = (() => {
+    if (entryCurrency === baseCurrency) return undefined;
+    const parsed = parseMoney(amountDigits || '0', entryCurrency);
+    if (!parsed.ok || parsed.minor <= 0) return undefined;
+    const inBase = rates.toBase(parsed.minor, entryCurrency);
+    if (inBase === null) return undefined;
+    return ta.approxInBase(formatMoneyWithSymbol(inBase, baseCurrency), baseCurrency);
+  })();
+
   const transferHelper = destinationAccount?.type === 'credit_card'
     ? ta.transferReducesDebt
     : selectedAccount?.type === 'credit_card'
       ? ta.transferIncreasesDebt
       : undefined;
-  const pickerTitle = accountPickerField === 'source'
-    ? ta.selectSourceAccount
-    : accountPickerField === 'destination'
-      ? ta.selectDestinationAccount
-      : ta.selectAccount;
-  const pickerSelectedId = accountPickerField === 'destination'
-    ? destinationAccountId
-    : selectedAccountId;
+  const sourceLabel = type === 'transfer' ? ta.fromAccount : type === 'income' ? ta.receivedIn : ta.paidFrom;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.appBackground, paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityLabel={ta.close}
-          accessibilityRole="button"
-          onPress={() => router.back()}
-          style={styles.closeButton}>
-          <SymbolView
-            name={{ ios: 'xmark', android: 'close', web: 'close' }}
-            size={24}
-            tintColor={theme.primaryText}
-          />
-        </Pressable>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.primaryText }]}>
-          {ta.title}
-        </Text>
-        <View style={styles.closeButton} />
-      </View>
+    <View style={[styles.screen, { backgroundColor: theme.appBackground }]}>
+      <ScreenHeader
+        leading="close"
+        leadingAccessibilityLabel={ta.close}
+        title={ta.title}
+        topInset={insets.top}
+      />
 
       <SuccessToast type={type} visible={showSuccess} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardArea}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {/*
+            The type comes first because it decides which fields exist at all, and
+            the account sits inside the amount card because it decides the currency
+            the amount is typed in.
+          */}
+          <TransactionTypeSelector onChange={changeType} value={type} />
+
           <AmountInput
             currency={entryCurrency}
             digits={amountDigits}
             error={errors.amount}
+            footnote={convertedFootnote}
             onDigitsChange={setAmountDigits}
-            type={type}
-          />
-          <TransactionTypeSelector onChange={changeType} value={type} />
+            type={type}>
+            <AccountChipRow
+              accounts={type === 'transfer' ? sourceOptions : activeAccounts.filter(notLoan)}
+              error={errors.accountId}
+              label={sourceLabel}
+              onOpenPicker={() => setAccountPickerField('account')}
+              onSelect={selectSourceAccount}
+              selectedId={selectedAccountId}
+              tone={tone}
+              toneTint={toneTint}
+            />
+          </AmountInput>
 
           {needsForeignRate ? (
             rateSnapshot ? (
@@ -313,15 +388,19 @@ export default function AddTransactionModal() {
 
           {type === 'transfer' ? (
             <>
-              <TransferAccountFields
-                destination={destinationAccount?.name ?? ta.selectAccount}
-                destinationError={errors.destinationAccountId}
-                helperText={transferHelper}
-                onSelectDestination={() => setAccountPickerField('destination')}
-                onSelectSource={() => setAccountPickerField('source')}
-                source={selectedAccount?.name ?? ta.selectAccount}
-                sourceError={errors.accountId}
+              <AccountChipRow
+                accounts={destinationOptions}
+                error={errors.destinationAccountId}
+                label={ta.toAccount}
+                onOpenPicker={() => setAccountPickerField('destination')}
+                onSelect={selectDestinationAccount}
+                selectedId={destinationAccountId}
+                tone={tone}
+                toneTint={toneTint}
               />
+              {transferHelper ? (
+                <Text style={[styles.rateNote, { color: theme.secondaryText }]}>{transferHelper}</Text>
+              ) : null}
               {crossCurrency ? (
                 <View style={styles.field}>
                   <Text style={[styles.fieldLabel, { color: theme.secondaryText }]}>
@@ -366,6 +445,7 @@ export default function AddTransactionModal() {
                 error={errors.categoryId}
                 onSelect={selectCategory}
                 onViewAll={() => setCategoryPickerVisible(true)}
+                priorityIds={frequentCategoryIds}
                 selection={effectiveSelection}
                 subcategoryError={errors.subcategoryId}
                 type={type}
@@ -375,13 +455,6 @@ export default function AddTransactionModal() {
                   <Text style={{ color: theme.primaryAction }}>{ta.manageCategories}</Text>
                 </Pressable>
               ) : null}
-              <FormFieldButton
-                error={errors.accountId}
-                icon={{ ios: 'wallet.bifold.fill', android: 'account_balance_wallet', web: 'account_balance_wallet' }}
-                label={type === 'income' ? ta.destinationAccount : ta.sourceAccount}
-                onPress={() => setAccountPickerField('account')}
-                value={selectedAccount?.name ?? ta.selectAccount}
-              />
             </>
           )}
 
@@ -428,11 +501,13 @@ export default function AddTransactionModal() {
       </KeyboardAvoidingView>
 
       <AccountPicker
-        accounts={pickerAccounts}
+        accounts={accountPickerField === 'destination'
+          ? destinationOptions
+          : type === 'transfer' ? sourceOptions : activeAccounts.filter(notLoan)}
         onClose={() => setAccountPickerField(null)}
-        onSelect={selectAccount}
-        selectedId={pickerSelectedId}
-        title={pickerTitle}
+        onSelect={accountPickerField === 'destination' ? selectDestinationAccount : selectSourceAccount}
+        selectedId={accountPickerField === 'destination' ? destinationAccountId : selectedAccountId}
+        title={accountPickerField === 'destination' ? ta.selectDestinationAccount : ta.selectSourceAccount}
         visible={accountPickerField !== null}
       />
 
@@ -451,16 +526,8 @@ export default function AddTransactionModal() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    minHeight: 64,
-    paddingHorizontal: spacing.md,
-  },
-  closeButton: { alignItems: 'center', height: 48, justifyContent: 'center', width: 48 },
-  title: { ...typography.sectionTitle, flex: 1, textAlign: 'center' },
   keyboardArea: { flex: 1 },
-  content: { gap: spacing.md, paddingBottom: spacing.xl, paddingHorizontal: spacing.md },
+  content: { gap: spacing.md, paddingBottom: spacing.xl, paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   field: { gap: spacing.sm },
   fieldLabel: { ...typography.overline },
   textInput: {

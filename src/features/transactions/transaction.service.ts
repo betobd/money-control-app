@@ -10,7 +10,8 @@ import {
 import { notifyFinancialDataChanged, type FinancialDataChange } from './financial-data-events';
 import { getBaseCurrency } from '@/features/settings/base-currency';
 import { getMessages } from '@/i18n/messages';
-import { isValidCalendarDate } from './transaction-date';
+import { shiftCalendarMonth } from '@/components/calendar';
+import { bogotaToday, isValidCalendarDate, monthFromDate } from './transaction-date';
 import type { TransactionRepository } from './transaction.repository';
 import {
   supportedTransactionTypes,
@@ -227,6 +228,8 @@ export class TransactionService {
      * that loads this module twice) could not set it deterministically.
      */
     private readonly baseCurrency: () => CurrencyCode = getBaseCurrency,
+    /** Today in the app's calendar, for the windows a read looks back over. */
+    private readonly today: () => string = bogotaToday,
   ) {}
 
   private serializeWrite<T>(operation: () => Promise<T>): Promise<T> {
@@ -256,6 +259,25 @@ export class TransactionService {
 
   recent(limit = 3) {
     return this.repository.recent(limit);
+  }
+
+  /** The account each kind of movement was last posted against. */
+  lastUsedAccounts() {
+    return this.repository.findLastUsedAccounts();
+  }
+
+  /**
+   * The categories this kind of movement has used most over the recent window,
+   * most used first, for ordering the add-transaction grid.
+   *
+   * Six months is long enough to cover anything paid quarterly and short enough
+   * that a habit the user dropped drops out of the grid too. The window starts at
+   * the first of its month rather than an exact day offset, so the order does not
+   * shuffle every morning as one day rolls out of range.
+   */
+  frequentCategories(type: 'expense' | 'income', limit: number) {
+    const since = `${shiftCalendarMonth(monthFromDate(this.today()), -5)}-01`;
+    return this.repository.listCategoryUsage(type, since, limit);
   }
 
   summarizeMonth(month: string) {

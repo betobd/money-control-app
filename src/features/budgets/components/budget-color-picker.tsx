@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, useColorScheme, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Overline } from '@/components/overline';
 import { borderRadii, budgetColorKeys, budgetSwatches, spacing, type BudgetColorKey } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useColorSchemeName } from '@/hooks/use-color-scheme-name';
 import { useMessages } from '@/i18n/use-messages';
 
 type BudgetColorPickerProps = {
@@ -13,7 +14,7 @@ type BudgetColorPickerProps = {
 export function BudgetColorPicker({ value, onChange }: BudgetColorPickerProps) {
   const theme = useAppTheme();
   const t = useMessages();
-  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const scheme = useColorSchemeName();
 
   return (
     <View style={styles.field}>

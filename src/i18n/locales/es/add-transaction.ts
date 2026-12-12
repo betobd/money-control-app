@@ -38,6 +38,13 @@ export const addTransaction: typeof en = {
   transactionType: 'Tipo de movimiento',
   amount: 'Monto',
   amountIn: (currencyName: string) => `Monto en ${currencyName}`,
+  paidFrom: 'Pagado desde',
+  receivedIn: 'Recibido en',
+  approxInBase: (amount: string, base: string) => `≈ ${amount} ${base}`,
+  chipRow: {
+    openPicker: 'Todas',
+    openPickerA11y: 'Ver todas las cuentas, con saldos',
+  },
   upToTwoDecimals: 'Hasta 2 decimales',
   wholeUnitsOnly: 'Sin decimales',
   saving: 'Guardando…',

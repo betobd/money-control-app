@@ -10,6 +10,7 @@ import { borderRadii, budgetSwatches, fonts, spacing, typography } from '@/const
 import { formatBase } from '@/features/accounts/account-format';
 import { getCategoryIcon } from '@/features/categories/category-icons';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { useColorSchemeName } from '@/hooks/use-color-scheme-name';
 import { getIntlLocale } from '@/i18n/messages';
 import { useMessages } from '@/i18n/use-messages';
 import { weekdayName } from '../report-insights';
@@ -104,7 +105,7 @@ function ReadoutValue({ label, value, color }: { label: string; value: string; c
 export function CategoryDonut({ categories }: { categories: CategoryExpenseSummary[] }) {
   const theme = useAppTheme();
   const t = useMessages();
-  const isDark = theme.appBackground === '#060E1E';
+  const scheme = useColorSchemeName();
   const [selectedKey, setSelectedKey] = useState<string>();
 
   // Beyond eight slices the ring becomes unreadable, so the tail is grouped.
@@ -117,18 +118,18 @@ export function CategoryDonut({ categories }: { categories: CategoryExpenseSumma
       key: category.categoryId,
       label: category.categoryName,
       value: category.total,
-      color: budgetSwatches[sliceKeys[index]][isDark ? 'dark' : 'light'],
+      color: budgetSwatches[sliceKeys[index]][scheme],
     }));
     if (restTotal > 0) {
       entries.push({
         key: '__other__',
         label: t.reports.otherCategories(rest.length),
         value: restTotal,
-        color: budgetSwatches[sliceKeys[sliceKeys.length - 1]][isDark ? 'dark' : 'light'],
+        color: budgetSwatches[sliceKeys[sliceKeys.length - 1]][scheme],
       });
     }
     return { slices: entries, total: sum };
-  }, [categories, isDark, t]);
+  }, [categories, scheme, t]);
 
   const selected = slices.find((slice) => slice.key === selectedKey);
 

@@ -1,10 +1,12 @@
 import {
   and,
   asc,
+  count,
   desc,
   eq,
   gte,
   inArray,
+  isNotNull,
   lte,
   lt,
   or,
@@ -18,6 +20,8 @@ import { accounts, categories, transactions } from '@/database/schema';
 import type { CurrencyCode } from '@/features/currency/currency';
 import type { TransactionRepository } from './transaction.repository';
 import type {
+  CategoryUsage,
+  LastUsedAccounts,
   MonthlyTransactionSummary,
   NormalizedTransactionListQuery,
   SupportedTransactionType,
@@ -92,6 +96,78 @@ export class SQLiteTransactionRepository implements TransactionRepository {
   async findById(id: string): Promise<TransactionListItem | null> {
     const rows = await this.historyQuery([eq(transactions.id, id)], 1);
     return rows[0] ? mapRow(rows[0]) : null;
+  }
+
+  /**
+   * One read per movement kind, each stopping at the newest posted row, so the
+   * cost does not grow with the ledger. Ordered the same way the history list is
+   * (`transaction_date`, then `created_at`): "last used" has to mean the same
+   * thing in both places, and two movements entered on the same day are only
+   * separable by when they were recorded.
+   */
+  async findLastUsedAccounts(): Promise<LastUsedAccounts> {
+    const latest = async (type: SupportedTransactionType) => {
+      const [row] = await database
+        .select({
+          accountId: transactions.accountId,
+          destinationAccountId: transactions.destinationAccountId,
+        })
+        .from(transactions)
+        .where(and(eq(transactions.status, 'posted'), eq(transactions.type, type)))
+        .orderBy(desc(transactions.transactionDate), desc(transactions.createdAt))
+        .limit(1);
+      return row ?? null;
+    };
+
+    const [expense, income, transfer] = await Promise.all([
+      latest('expense'),
+      latest('income'),
+      latest('transfer'),
+    ]);
+
+    return {
+      expense: expense?.accountId ?? null,
+      income: income?.accountId ?? null,
+      transferSource: transfer?.accountId ?? null,
+      transferDestination: transfer?.destinationAccountId ?? null,
+    };
+  }
+
+  /**
+   * How often each category was used, within a window the service chooses.
+   *
+   * Counting the whole ledger would keep a habit the user dropped two years ago
+   * at the front of the grid forever; the window is what lets the order follow
+   * how they spend now. Ties go to whichever was used most recently, so a new
+   * category climbs as soon as it is used twice rather than waiting to out-count
+   * an old one.
+   *
+   * The parent is what the grid shows, so a movement filed under a subcategory
+   * still counts for its parent — `category_id` is the parent on every row.
+   */
+  async listCategoryUsage(type: 'expense' | 'income', since: string, limit: number): Promise<CategoryUsage[]> {
+    const rows = await database
+      .select({
+        categoryId: transactions.categoryId,
+        uses: count(),
+        lastUsed: sql<string>`max(${transactions.transactionDate})`,
+      })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.status, 'posted'),
+          eq(transactions.type, type),
+          gte(transactions.transactionDate, since),
+          isNotNull(transactions.categoryId),
+        ),
+      )
+      .groupBy(transactions.categoryId)
+      .orderBy(desc(count()), desc(sql`max(${transactions.transactionDate})`))
+      .limit(limit);
+
+    return rows
+      .filter((row): row is typeof row & { categoryId: string } => row.categoryId !== null)
+      .map((row) => ({ categoryId: row.categoryId, uses: row.uses }));
   }
 
   async hasAny(): Promise<boolean> {

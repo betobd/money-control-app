@@ -33,8 +33,15 @@ export const addTransaction = {
   transactionType: 'Transaction type',
   amount: 'Amount',
   amountIn: (currencyName: string) => `Amount in ${currencyName}`,
+  paidFrom: 'Paid from',
+  receivedIn: 'Received in',
+  approxInBase: (amount: string, base: string) => `≈ ${amount} ${base}`,
+  chipRow: {
+    openPicker: 'All',
+    openPickerA11y: 'See all accounts, with balances',
+  },
   upToTwoDecimals: 'Up to 2 decimals',
-  wholeUnitsOnly: 'Whole pesos only',
+  wholeUnitsOnly: 'No decimals',
   saving: 'Saving…',
   save: {
     expense: 'Save Expense',
