@@ -28,6 +28,11 @@ Per-feature test scripts are defined in `package.json` (`test:accounts`, `test:c
 - Restore over an existing database that contains a linked refund succeeds.
 - A failed restore leaves the current database unchanged.
 
+## Store release
+
+See [play-store-release.md](play-store-release.md) for the Play Console steps,
+the data safety answers and the closed-testing requirement.
+
 ## Brand assets
 
 - The icon set is generated: `python scripts/generate-app-icons.py` redraws
