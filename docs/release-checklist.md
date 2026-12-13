@@ -28,6 +28,20 @@ Per-feature test scripts are defined in `package.json` (`test:accounts`, `test:c
 - Restore over an existing database that contains a linked refund succeeds.
 - A failed restore leaves the current database unchanged.
 
+## Brand assets
+
+- The icon set is generated: `python scripts/generate-app-icons.py` redraws
+  `icon.png`, `adaptive-icon.png`, `monochrome-icon.png` and the two splash marks
+  from the tokens in `src/constants/theme.ts`. Re-run it after changing a color
+  token, and commit the PNGs.
+- `icon.png` is opaque and carries no rounded corners of its own: iOS and every
+  Android launcher apply their own mask, and a shape baked into the file gets
+  masked twice.
+- The Android foreground stays inside the guaranteed-visible circle, so nothing is
+  clipped on a round, squircle or teardrop launcher.
+- The launcher label (`expo.name`) and the in-app name (`common.appName`) say the
+  same thing.
+
 ## Data integrity
 
 - Foreign keys enabled; `PRAGMA foreign_key_check` and `integrity_check` clean after migration and after restore.

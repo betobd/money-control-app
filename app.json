@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MoneyControlApp",
+    "name": "Money Control",
     "slug": "MoneyControlApp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -11,8 +11,9 @@
       "package": "com.alber.moneycontrolapp",
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/images/icon.png",
-        "backgroundColor": "#060E1E"
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "monochromeImage": "./assets/images/monochrome-icon.png",
+        "backgroundColor": "#0B1424"
       },
       "permissions": [
         "android.permission.USE_BIOMETRIC",
@@ -40,8 +41,11 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#F4F7FC",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 220,
           "dark": {
-            "backgroundColor": "#060E1E"
+            "backgroundColor": "#060E1E",
+            "image": "./assets/images/splash-icon-dark.png"
           }
         }
       ],
